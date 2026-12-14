@@ -592,6 +592,7 @@ GameObject:
   - component: {fileID: 553451939}
   - component: {fileID: 553451938}
   - component: {fileID: 553451937}
+  - component: {fileID: 553451940}
   m_Layer: 0
   m_Name: Elbow WiFi Prototype
   m_TagString: Untagged
@@ -599,6 +600,31 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
+--- !u!114 &553451940
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 553451936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a4664d89af74fcf8a6c52bc70b13924, type: 3}
+  m_Name:
+  m_EditorClassIdentifier:
+  proto: {fileID: 553451937}
+  rig: {fileID: 264564166}
+  dryRun: 1
+  participantNumber: 1
+  stimulatedArm: 1
+  sharedOnset: 45
+  sharedPlateau: 60
+  widths:
+  - 0.03
+  - 0.06
+  repsPerCell: 2
+  practiceTrials: 4
+  probeTrials: 2
 --- !u!114 &553451937
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -615,7 +641,7 @@ MonoBehaviour:
   body: {fileID: 338355818}
   manager: {fileID: 553451938}
   arm: 0
-  allElectrodes: 1
+  allElectrodes: 0
   electrodeIds: 00000000
   startAngle: 30
   stopAngle: 20

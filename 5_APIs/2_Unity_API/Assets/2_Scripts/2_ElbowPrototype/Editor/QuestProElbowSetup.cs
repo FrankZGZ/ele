@@ -78,6 +78,11 @@ public static class QuestProElbowSetup
         if (File.Exists(ScenePath))
         {
             EditorSceneManager.OpenScene(ScenePath);
+            if (Object.FindFirstObjectByType<ElbowStudySession>() is not { tubeMaterial: not null })
+            {
+                AddStudySession();
+                EditorSceneManager.SaveOpenScenes();
+            }
             return;
         }
         string prefabPath = AssetDatabase.GUIDToAssetPath("126d619cf4daa52469682f85c1378b4a");
@@ -123,10 +128,82 @@ public static class QuestProElbowSetup
         rig.centerEyeAnchor.GetComponent<Camera>().clearFlags = CameraClearFlags.SolidColor;
         rig.centerEyeAnchor.GetComponent<Camera>().backgroundColor = new Color(0.025f, 0.035f, 0.06f);
         ConfigureAndroid();
+        AddStudySession();
         EditorSceneManager.SaveScene(scene, ScenePath);
         Selection.activeGameObject = root;
         AssetDatabase.SaveAssets();
-        Debug.Log("Elbow scene created. Set the manager's IP and calibration file, then build Android. A enables output; B stops.");
+        Debug.Log("Elbow scene created with the study session. Set the manager's IP, the participant number and the " +
+                  "stimulated arm on 'Elbow Study Session', then press Play (Link) or build Android.");
+    }
+
+    public const string TubeMaterialPath = "Assets/2_Scripts/2_ElbowPrototype/SteeringTube.mat";
+
+    /// <summary>Adds the study session (steering task, conditions, questionnaire, logs) to the open scene,
+    /// creates the transparent tube material as an asset (so its shader variant is kept in builds) and sets
+    /// OVRManager's body-tracking fidelity to High (Inside-Out Body Tracking on Quest 3). Safe to run again.</summary>
+    [MenuItem("eTactileKit/Quest Pro/Add Study Session (Quest 3 steering study)")]
+    public static void AddStudySession()
+    {
+        var rig = Object.FindFirstObjectByType<OVRCameraRig>();
+        var proto = Object.FindFirstObjectByType<QuestProElbowPrototype>();
+        if (rig == null || proto == null) { Debug.LogError("Open the elbow prototype scene first."); return; }
+        var session = Object.FindFirstObjectByType<ElbowStudySession>();
+        if (session == null)
+        {
+            var go = new GameObject("Elbow Study Session");
+            Undo.RegisterCreatedObjectUndo(go, "Add study session");
+            session = go.AddComponent<ElbowStudySession>();
+        }
+        session.proto = proto;
+        session.rig = rig;
+        var tube = AssetDatabase.LoadAssetAtPath<Material>(TubeMaterialPath);
+        if (tube == null)
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) { Debug.LogError("URP Unlit shader not found; tube material not created."); }
+            else
+            {
+                tube = new Material(shader);
+                ElbowStudySession.MakeTransparent(tube);
+                tube.SetColor("_BaseColor", new Color(0.55f, 0.8f, 1f, 0.28f));
+                AssetDatabase.CreateAsset(tube, TubeMaterialPath);
+            }
+        }
+        session.tubeMaterial = tube;
+        proto.arm = session.stimulatedArm;
+        proto.requestHighFidelity = true;
+        EditorUtility.SetDirty(session);
+        EditorUtility.SetDirty(proto);
+
+        var ovr = rig.GetComponent<OVRManager>();
+        if (ovr != null) Debug.Log("[Elbow] " + SetBodyTrackingFidelityHigh(ovr));
+        EditorSceneManager.MarkSceneDirty(rig.gameObject.scene);
+        AssetDatabase.SaveAssets();
+        Selection.activeGameObject = session.gameObject;
+        Debug.Log("Study session added. Save the scene (Ctrl+S). Check OVRManager > Movement Tracking > Body Tracking Fidelity = High.");
+    }
+
+    /// <summary>Finds OVRManager's body-tracking fidelity field by name (it differs between SDK versions) and sets
+    /// it to High. Returns what it did, so a miss is visible in the Console.</summary>
+    private static string SetBodyTrackingFidelityHigh(OVRManager ovr)
+    {
+        var so = new SerializedObject(ovr);
+        var it = so.GetIterator();
+        bool enter = true;
+        while (it.NextVisible(enter))
+        {
+            enter = true;
+            if (it.propertyType != SerializedPropertyType.Enum) continue;
+            string name = it.name.ToLowerInvariant();
+            if (!name.Contains("fidelity")) continue;
+            int high = System.Array.IndexOf(it.enumNames, "High");
+            if (high < 0) continue;
+            it.enumValueIndex = high;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(ovr);
+            return $"OVRManager.{it.propertyPath} set to High (Inside-Out Body Tracking).";
+        }
+        return "Body tracking fidelity field NOT found on OVRManager: set Movement Tracking > Body Tracking Fidelity = High by hand.";
     }
 
     /// <summary>Adds Meta's tracked hand meshes (OVRHandPrefab) under the rig's hand anchors and turns on
@@ -283,7 +360,7 @@ public static class QuestProElbowSetup
         PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
         PlayerSettings.Android.forceInternetPermission = true;
-        PlayerSettings.productName = "Quest Pro Elbow Prototype";
+        PlayerSettings.productName = "Quest 3 Elbow Study";
         PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.etactilekit.questpro.elbow");
         PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.GameActivity;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel32;
