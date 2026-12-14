@@ -1,0 +1,4 @@
+Sessions/
+__pycache__/
+*.apk
+*.log

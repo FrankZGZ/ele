@@ -20,23 +20,19 @@ public static class QuestProElbowSetup
         CreateScene();
         ConfigureAndroid();
         ConfigurePrototypeRendering();
-        var kit = Object.FindFirstObjectByType<ETactileKitManager>();
-        var kitSettings = new SerializedObject(kit);
-        kitSettings.FindProperty("useDiscovery").boolValue = true;
-        kitSettings.FindProperty("targetDeviceId").stringValue = "604FE0";
-        kitSettings.FindProperty("discoveryTimeoutMs").intValue = 2000;
-        kitSettings.ApplyModifiedPropertiesWithoutUndo();
-        EditorSceneManager.MarkSceneDirty(kit.gameObject.scene);
+        var session = Object.FindFirstObjectByType<ElbowStudySession>();
+        if (session == null || session.proto == null || session.rig == null || session.tubeMaterial == null)
+            throw new System.InvalidOperationException("Quest 3 study setup incomplete.");
         EditorSceneManager.SaveOpenScenes();
         var args = System.Environment.GetCommandLineArgs();
         int index = System.Array.IndexOf(args, "-elbowApk");
         if (index < 0 || index + 1 >= args.Length) throw new System.ArgumentException("Missing -elbowApk output path.");
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             scenes = new[] { ScenePath }, locationPathName = args[index + 1],
-            target = BuildTarget.Android, options = BuildOptions.Development
+            target = BuildTarget.Android, options = BuildOptions.None
         });
         if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
-            throw new System.Exception("Quest Pro APK build failed: " + report.summary.result);
+            throw new System.Exception("Quest 3 APK build failed: " + report.summary.result);
         Debug.Log("ELBOW_APK_BUILD_SUCCEEDED " + args[index + 1]);
     }
 
@@ -361,7 +357,7 @@ public static class QuestProElbowSetup
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
         PlayerSettings.Android.forceInternetPermission = true;
         PlayerSettings.productName = "Quest 3 Elbow Study";
-        PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.etactilekit.questpro.elbow");
+        PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.etactilekit.quest3.siid");
         PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.GameActivity;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel32;
         PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
@@ -392,7 +388,7 @@ public static class QuestProElbowSetup
         AssetDatabase.SaveAssets();
     }
 
-    [MenuItem("eTactileKit/Quest Pro/Build Elbow Prototype APK")]
+    [MenuItem("eTactileKit/Quest 3/Build Standalone Study APK")]
     public static void BuildApk()
     {
         if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
@@ -401,14 +397,14 @@ public static class QuestProElbowSetup
             Debug.Log("Switching to Android. Wait for import to finish, then select Build Elbow Prototype APK again.");
             return;
         }
-        if (!File.Exists(ScenePath)) CreateScene();
+        CreateScene();
         if (!File.Exists(ScenePath)) return;
         ConfigureAndroid();
-        string path = EditorUtility.SaveFilePanel("Build Quest Pro prototype", "", "QuestPro-Elbow.apk", "apk");
+        string path = EditorUtility.SaveFilePanel("Build Quest 3 standalone study", "", "Quest3-SIID.apk", "apk");
         if (string.IsNullOrEmpty(path)) return;
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             scenes = new[] { ScenePath }, locationPathName = path,
-            target = BuildTarget.Android, options = BuildOptions.Development
+            target = BuildTarget.Android, options = BuildOptions.None
         });
         Debug.Log("Quest Pro build: " + report.summary.result);
     }

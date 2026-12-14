@@ -202,7 +202,7 @@ public class QuestProElbowPrototype : MonoBehaviour
             avatar.body = body;
         }
         CreateIndicator();
-        if (enableLog && !OutputLocked) OpenLog();
+        if (enableLog && !OutputLocked && !studyMode) OpenLog();
     }
 
     /// <summary>

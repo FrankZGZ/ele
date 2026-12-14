@@ -1,0 +1,111 @@
+using System;
+using UnityEngine;
+
+// Runs only on standalone Quest. The browser never sends raw levels or an arm command.
+public partial class ElbowStudySession
+{
+    QuestStudyLink link;
+    float nextStatus;
+    string linkError;
+    bool hadLink;
+
+    [Serializable]
+    sealed class Snapshot
+    {
+        public string participant, phase, stance, condition, step, note, schedule, mode, direction;
+        public int block, trial, count, output, target, level, t0, t1, p0, p1;
+        public bool dry, paused, tracking, probe, kit, calibration, zeroSet, romSet;
+        public float angle, length, width, x, y, z, headZ;
+    }
+
+    void StartMacPanel()
+    {
+        try { link = new QuestStudyLink(); }
+        catch (Exception e) { linkError = e.Message; Debug.LogError(linkError); }
+    }
+    string PairingText()
+    {
+        if (link == null) return "Mac link unavailable: " + linkError;
+        if (link.Connected) return "Mac connected. Please wait for the experimenter.";
+        return "Elbow Study   /   Quest 3\nOpen the Mac console and pair\n" + link.Address + "     Code: " + link.Code;
+    }
+    void PauseRemote()
+    {
+        proto.StopCalibration();
+        proto.EndReferencePulse();
+        proto.Disarm();
+        proto.RequestStop();
+        if (!paused) OnStopPressed();
+        FlushAll();
+    }
+    void UpdateMac(Vector3 hand,Vector3 head)
+    {
+        if (link==null) return;
+        bool online=link.Connected;
+        if (hadLink && !online && !paused) PauseRemote();
+        hadLink=online;
+        while (link.Read(out string cmd))
+        {
+            if (cmd=="stop") { PauseRemote(); while (link.Read(out _)) { } break; }
+            if (!online || !Application.isFocused) continue;
+            var parts=cmd.Split(':');
+            if (parts.Length!=3 || parts[1]!=CurrentPhase.ToString() || parts[2]!=blockNumber.ToString()) continue;
+            string action=parts[0];
+            if (paused) { if (action=="resume") Resume(); continue; }
+            if (CurrentPhase==Phase.Idle)
+            {
+                if (!action.StartsWith("start-") || !int.TryParse(action.Substring(6),out int id) || id<1 || id>9999) continue;
+                participantNumber=id;
+                proto.participantId=ParticipantId;
+                order=Williams[WilliamsRow];
+                stanceOrder=WallFirst ? new[]{Stance.Wall,Stance.Free} : new[]{Stance.Free,Stance.Wall};
+                OpenLogs();
+                if (link.LogStem==null) { panelMessage="Cannot open logs. Check storage."; continue; }
+                LogEvent($"start {ParticipantId} {string.Join(">",order)} {string.Join(">",stanceOrder)} arm={stimulatedArm} dry={preview}");
+                Continue();
+                continue;
+            }
+            if (action=="next") { Continue(); continue; }
+            if (CurrentPhase==Phase.Calibration)
+            {
+                if (action=="zero") SetZero();
+                if (action=="rom") SetRom();
+                if (action=="length") SetArmLength(hand);
+                if (preview) continue;
+                if (action=="connect") proto.RequestReconnect();
+                if (action=="cal-on" && !proto.Calibrating && proto.TrackingValid) proto.RequestCalibrationToggle();
+                if (action=="cal-off") proto.StopCalibration();
+                if (proto.Calibrating)
+                {
+                    if (action=="up") proto.RequestStep(1);
+                    if (action=="down") proto.RequestStep(-1);
+                    if (action=="drop") proto.RequestDrop();
+                    int index=Array.IndexOf(new[]{"t-high","p-low","p-high","t-low"},action);
+                    if (index>=0) proto.RequestSetLevel(index);
+                }
+            }
+            if (CurrentPhase==Phase.DriftCheck && !preview)
+            {
+                if (action=="pulse") ReferencePulse();
+                if (action.StartsWith("rate-") && int.TryParse(action.Substring(5),out int rating) && rating>=0 && rating<=10)
+                    LogDriftRating(rating);
+            }
+        }
+        if (Time.unscaledTime<nextStatus) return;
+        nextStatus=Time.unscaledTime+0.08f;
+        bool path=(CurrentPhase==Phase.Task || CurrentPhase==Phase.Practice) && trialIdx<trials.Count;
+        Trial t=path?trials[trialIdx]:default;
+        Vector3 rel=hand-anchorHead;
+        link.State=JsonUtility.ToJson(new Snapshot {
+            participant=ParticipantId,phase=CurrentPhase.ToString(),stance=StanceName(),condition=ConditionName(),
+            step=path?trialState.ToString():"",note=panelMessage,schedule=string.Join(" / ",stanceOrder)+"   "+string.Join(" > ",order),
+            mode=proto.ModeName,block=blockNumber,trial=path?trialIdx+1:0,count=path?trials.Count:0,
+            output=proto.OutputIntensity,target=proto.TargetIntensity,level=proto.CalibrationIntensity,
+            t0=proto.tactileLow,t1=proto.cueIntensity,p0=proto.minIntensity,p1=proto.maxIntensity,
+            dry=preview,paused=paused,tracking=proto.TrackingValid,probe=t.probe,kit=proto.manager.IsConnected,
+            calibration=proto.Calibrating,zeroSet=proto.ZeroSet,romSet=proto.RomSet,
+            angle=proto.Flexion,length=armLength,width=t.width*100,direction=path?(t.push?"Push":"Pull"):"",
+            x=Vector3.Dot(rel,anchorRight),y=rel.y,z=Vector3.Dot(rel,anchorFwd),headZ=Vector3.Dot(head-anchorHead,anchorFwd)
+        });
+    }
+}

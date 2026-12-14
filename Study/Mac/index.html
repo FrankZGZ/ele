@@ -1,0 +1,76 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elbow SIID · Quest 3</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f4;color:#142f35;font:14px/1.6 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+main{max-width:1140px;margin:auto;padding:24px}header,.row,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font-size:22px;letter-spacing:-.5px}h2{font-size:16px;margin-bottom:14px}small,.sub,label,footer{color:#62787b;font-size:13px}strong{font-size:26px;font-weight:600;letter-spacing:-.5px}section{border:1px solid #dce4e1;border-radius:16px;background:white;padding:20px;margin:16px 0}
+button,input,select{background:white;color:inherit;border:1px solid #c8d5d2;border-radius:9px;font:inherit;padding:9px 14px;min-width:0}input{width:160px;font-variant-numeric:tabular-nums}button{cursor:pointer;font-weight:550}button:hover{border-color:#10765e}button:disabled{cursor:default;opacity:.45}.primary{background:#086853;color:white;border-color:#086853}.stop{background:#b83633;color:white;border-color:#b83633;padding:10px 30px}button:active{transform:translateY(1px)}
+.badge{font-size:13px;border-radius:20px;background:#e2e9e7;padding:5px 12px}.ok{background:#d6f5e7;color:#00604c}.danger{background:#ffdfd7;color:#942e21}
+.flex{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.grid{display:grid;grid-template-columns:1.7fr 1fr;gap:16px}.grid section{margin:0}.stat{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}.stat div{display:grid;gap:5px}#scope{background:#102e36;color:#fff;overflow:hidden}#scope small{color:#a6c5c5}canvas{width:100%;display:block;margin:18px 0}.mono,output{font-variant-numeric:tabular-nums}#message{color:#a53425}#help{min-height:53px;margin:12px 0;color:#486164}#progress{display:flex;gap:5px;margin-bottom:13px}i{flex:1;height:5px;border-radius:4px;background:#e6eceb}i.full{background:#119478}#levels{margin:10px 0}#participant{width:90px}#led{font-weight:600}hr{height:1px;background:#e6eceb;border:0;margin:18px 0}footer{margin-top:12px}[hidden]{display:none!important}
+@media(max-width:780px){main{padding:12px}.grid{grid-template-columns:1fr}.stat{grid-template-columns:1fr 1fr}.flex{gap:6px}section{padding:14px}strong{font-size:22px}}
+</style>
+<main>
+<header><div class=flex><h1>Elbow SIID</h1><span class=badge>Quest 3　/　Mac</span><span id="mode" class=badge>未配对</span></div><button class=stop id=stop disabled>停止　Esc</button></header>
+<section class=row><div class=flex id=pair><label>头显 IP　<input id=ip placeholder="192.168.1.20" autocomplete=off></label><label>配对码　<input type=password id=code maxlength=12 placeholder="12 位字符" autocomplete=off></label><button id=join class=primary>连接</button></div><div class=flex><span id=led>等待配对</span><button id=leave hidden>断开</button></div></section>
+<div id=message role=alert></div>
+<section class=stat><div><small>参与者 / 阶段</small><strong id=phase>—</strong></div><div><small>姿态 / 反馈</small><strong id=condition>—</strong></div><div><small>路径 / 宽度</small><strong id=trial>—</strong></div><div><small>肘部屈曲角</small><strong id=angle>—</strong></div></section>
+<div class=grid><section id=scope><div class=row><h2>手部轨迹</h2><small>俯视图 · 最近 12 秒</small></div>
+<canvas id=plot width=1000 height=440></canvas>
+<div class=row><span id=tracking>等待头显数据</span><small id=position>横向 X　/　前向 Z</small></div>
+</section><section>
+<div class=row><h2>实验流程</h2><span class=sub id=block>区块 0 / 6</span></div><div id=progress></div>
+<p id=schedule class=sub></p><p id=help>让 Mac 和头显连接同一可信 Wi-Fi。在头显中启动实验，输入画面中的 IP 和配对码。</p>
+<div id=begin class=flex><label>编号　<input id=participant type=number min=1 max=9999 value=1></label><button id=start class=primary disabled>开始</button></div>
+<div id=cal hidden><div class=flex><button data-act=zero>记录伸直</button><button data-act=rom>记录最大屈曲</button><button data-act=length>记录臂长</button></div><div id=measures class=sub></div>
+<div id=live hidden><hr><div class=flex><button data-act=connect>重连设备</button><button id=toggle>校准</button></div><div id=adjust hidden><div id=levels></div><div class=flex><button data-act=down>−</button><button data-act=up>＋</button><button data-act=drop>归零</button></div>
+<div class=flex><button data-act=t-low>T 低</button><button data-act=t-high>T 高</button><button data-act=p-low>P 低</button><button data-act=p-high>P 高</button></div></div></div></div>
+<div id=drift hidden><button data-act=pulse>参考反馈</button> <select id=rating></select><button id=rate>记录</button></div>
+<hr><div class=flex><button id=next data-act=next class=primary disabled>继续</button><button id=resume data-act=resume hidden>恢复</button><output id=step></output></div>
+</section></div>
+<section><div class=row><div><h2>实验记录</h2><p id=stem class=sub>配对后自动同步至 Mac 的 Sessions 目录</p></div><button id=download disabled>导出 4 份 CSV（ZIP）</button></div><p id=sync class=sub></p></section>
+<footer><span>仅限可信局域网 · 关闭或长时间隐藏本页会暂停实验</span><span>紧急停止请直接按右手柄 B 键</span></footer>
+</main>
+<script>
+const $=id=>document.getElementById(id),put=(id,v)=>$(id).textContent=v,show=(id,v)=>$(id).hidden=!v;
+let state={},points=[],prev='',file='',busyUntil=0;
+const header={'X-Study':'__TOKEN__'},ctx=$('plot').getContext('2d');
+for(let i=0;i<=10;i++)$('rating').add(new Option('NRS '+i,i))
+const notes={Idle:'确认参与者编号。每次启动头显应用对应一位参与者。',Calibration:'依次记录伸直、最大屈曲及前伸臂长。试跑可跳过。',StanceIntro:'确认姿态和周围活动空间，继续进入练习。',Practice:'让参与者在起点停留，沿管道移动到蓝球。',Announce:'确认本区块的条件后继续。',WarmUp:'完成头显提示的热身动作后继续。',DriftCheck:'按实验方案完成感知复核并记录评分。',Task:'头显自动推进路径。请观察追踪与移动情况。',Questionnaire:'参与者用另一只手柄的摇杆逐题评分，扳机提交。',Rest:'正在休息。继续可提前结束休息。',StanceBreak:'调整至下一种姿态，确认后继续。',Done:'已结束。等待四份文件同步完成，再退出头显应用。'}
+function plot(){
+ctx.clearRect(0,0,1000,440);ctx.lineWidth=1;ctx.strokeStyle='#36515a';ctx.beginPath();
+for(let i=0;i<1000;i+=100){ctx.moveTo(i,0);ctx.lineTo(i,440)}for(let i=20;i<440;i+=100){ctx.moveTo(0,i);ctx.lineTo(1000,i)}ctx.stroke();
+if(!points.length){ctx.fillStyle='#91b4b6';ctx.font='24px system-ui';ctx.textAlign='center';ctx.fillText('等待路径开始',500,226);return}
+ctx.beginPath();ctx.lineWidth=6;ctx.strokeStyle='#66e2bc';ctx.lineJoin='round';let x,y;for(let p of points){x=500+p[0]*500;y=400-p[1]*500;ctx.lineTo(x,y)}ctx.stroke();ctx.beginPath();ctx.fillStyle='white';ctx.arc(x,y,10,0,Math.PI*2);ctx.fill()}
+function render(v){
+let s=state=v.state||{},on=v.online&&!!s.phase,run=on&&!s.paused;
+show('pair',!v.online);show('leave',v.online);put('led',v.message);put('mode',on?(s.dry?'无输出试跑':'设备模式'):'未配对');$('mode').className='badge '+(on?(s.dry?'ok':'danger'):'');
+$('stop').disabled=!on;$('start').disabled=!run;show('begin',!on||s.phase==='Idle');show('cal',run&&s.phase==='Calibration');show('live',!s.dry);show('adjust',s.calibration);show('drift',run&&s.phase==='DriftCheck'&&!s.dry);
+show('resume',on&&s.paused);$('next').disabled=!run||!['Calibration','StanceIntro','Announce','WarmUp','DriftCheck','Rest','StanceBreak'].includes(s.phase);
+put('phase',on?s.participant+' · '+(s.paused?'暂停':s.phase):'—');put('condition',on?[s.stance,s.condition].filter(Boolean).join(' / ')||'—':'—');put('trial',on&&s.trial?s.trial+'/'+s.count+' · '+Math.round(s.width)+' cm':'—');put('angle',on&&s.tracking?s.angle.toFixed(1)+'°':'—');
+put('block','区块 '+(on?s.block:0)+' / 6');$('progress').innerHTML=Array.from({length:6},(_,i)=>i<(on?s.block:0)?'<i class=full></i>':'<i></i>').join('');
+put('schedule',on&&s.phase!=='Idle'?s.schedule:'');put('help',on?(s.paused?'实验已暂停，请检查设备、姿态和追踪后恢复。':notes[s.phase]||'')+(s.note?' '+s.note:''):'在头显中启动实验，输入画面中的 IP 和配对码。');
+put('measures',on?'伸直 '+(s.zeroSet?'✓':'—')+'　屈曲 '+(s.romSet?'✓':'—')+'　臂长 '+s.length.toFixed(2)+' m':'');
+put('toggle',s.calibration?'结束校准':'校准');put('levels','当前 '+s.level+'　T '+s.t0+' / '+s.t1+'　P '+s.p0+' / '+s.p1);
+put('step',on?[s.step,s.direction,s.probe?'Probe':''].join(' '):'');put('tracking',on?(s.tracking?'追踪正常':'未追踪')+' · '+(s.dry?'输出锁定':s.mode+' · '+s.output):'等待头显数据');
+let key=[s.phase,s.block,s.trial].join('-');if(prev!==key||!on||s.paused)points=[];prev=key;
+if(run&&s.trial){points.push([s.x,s.z,Date.now()]);points=points.filter(p=>Date.now()-p[2]<12000)}
+put('position',on&&s.trial?'X '+s.x.toFixed(2)+' m　Z '+s.z.toFixed(2)+' m　头部 Z '+s.headZ.toFixed(2)+' m':'横向 X　/　前向 Z');plot();
+let entries=Object.entries(v.sizes||{}),synced=entries.length===4&&entries.every(([k,[a,b]])=>a===b&&b>0);file=v.stem||'';put('stem',file||'配对后自动同步至 Mac 的 Sessions 目录');put('sync',entries.map(([k,[a,b]])=>k+' '+a+'/'+b+' B').join('　'));$('download').disabled=!synced;
+}
+async function send(cmd,opts={}){
+if(location.protocol==='file:'){if(cmd==='stop'||cmd==='resume')demo.paused=cmd==='stop';return}if(cmd!=='stop'&&Date.now()<busyUntil)return;busyUntil=Date.now()+360;put('message','');try{let r=await fetch('/control',{method:'POST',headers:header,body:JSON.stringify({cmd,phase:state.phase,block:state.block,...opts})}),v=await r.json();if(!r.ok)throw Error(v.error)}catch(e){put('message',e.message)}}
+$('join').onclick=()=>send('pair',{ip:$('ip').value.trim(),code:$('code').value});$('leave').onclick=()=>send('disconnect');$('start').onclick=()=>send('start-'+$('participant').value);$('stop').onclick=()=>send('stop');document.onkeydown=e=>{if(e.key==='Escape')send('stop')};
+$('rate').onclick=()=>send('rate-'+$('rating').value);$('toggle').onclick=()=>send(state.calibration?'cal-off':'cal-on');document.querySelectorAll('[data-act]').forEach(b=>b.onclick=()=>send(b.dataset.act));
+$('download').onclick=async()=>{let r=await fetch('/export',{headers:header});if(!r.ok)return put('message','等待文件同步');let a=document.createElement('a');a.href=URL.createObjectURL(await r.blob());a.download=file+'.zip';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)}
+async function poll(){try{let r=await fetch('/status',{headers:header});render(await r.json())}catch(e){render({message:'Mac 控制台已停止，请重新启动'})}setTimeout(poll,150)}
+const demo={phase:'Task',participant:'P01',block:2,stance:'Wall',condition:'Tactile',trial:3,count:10,width:3,direction:'Push',tracking:true,step:'Running',angle:0,length:0.65,x:0,z:0,headZ:0,paused:false,dry:true,schedule:'Wall / Free　Baseline > Tactile > Painful'};
+if(location.protocol==='file:'){
+let sample=0;
+setInterval(()=>{
+ if(!demo.paused){sample+=.023;const f=(1-Math.cos(sample))/2;demo.x=.17+.08*Math.sin(3*Math.PI*f);demo.z=.32+.30*f;demo.angle=102-f*70;demo.headZ=Math.sin(sample)*.02}
+ render({state:demo,online:true,message:'模拟数据 · 未连接设备'});
+ show('leave',false);put('mode','离线演示');put('stem','演示不保存数据。正式配对请运行 Start.command。');
+ put('help','这里展示模拟轨迹。可以试用停止和恢复。实际连接时，在 Mac 上运行 Start.command。');
+},100)
+}else poll()
+</script></html>

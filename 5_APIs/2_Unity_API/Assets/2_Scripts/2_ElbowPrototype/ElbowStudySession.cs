@@ -14,7 +14,7 @@ using UnityEngine.XR;
 /// only instructions, the tube and the cursor; nothing shows when or why stimulation happens.
 /// </summary>
 [DefaultExecutionOrder(200)] // after QuestProElbowPrototype (100) has read the body this frame
-public class ElbowStudySession : MonoBehaviour
+public partial class ElbowStudySession : MonoBehaviour
 {
     public enum Condition { Baseline, Tactile, Painful }
     public enum Stance { Wall, Free }
@@ -145,7 +145,7 @@ public class ElbowStudySession : MonoBehaviour
         proto.allElectrodes = false;
         proto.stimMode = QuestProElbowPrototype.StimMode.Off;
         proto.showPcPanel = false;
-        if (preview || clearCalibrationAtStart)
+        if (preview || clearCalibrationAtStart || Application.platform==RuntimePlatform.Android)
         {
             proto.tactileLow = proto.cueIntensity = proto.minIntensity = proto.maxIntensity = 0;
             proto.zeroOffsetDeg = 0;
@@ -169,15 +169,20 @@ public class ElbowStudySession : MonoBehaviour
         cursor.gameObject.SetActive(false);
         homeMarker.gameObject.SetActive(false);
         CreatePanel();
+#if UNITY_ANDROID && !UNITY_EDITOR
+        StartMacPanel();
+#else
         OpenLogs();
         LogEvent($"session ready participant={ParticipantId} williams_row={WilliamsRow} order={string.Join(">", order)} " +
                  $"stances={string.Join(">", stanceOrder)} arm={stimulatedArm} fidelity=\"{proto.FidelityRequestResult}\"");
+#endif
         SetPhase(Phase.Idle);
     }
 
     private void OnDestroy()
     {
         if (proto != null) { proto.Disarm(); proto.StopPressed -= OnStopPressed; }
+        link?.Dispose();
         CloseLogs();
     }
 
@@ -195,6 +200,7 @@ public class ElbowStudySession : MonoBehaviour
         bool cursorShown = CurrentPhase == Phase.Practice || CurrentPhase == Phase.Task || CurrentPhase == Phase.Calibration;
         cursor.gameObject.SetActive(cursorShown);
         cursor.position = cursorPos;
+        UpdateMac(cursorPos,head);
 
         float dev = float.NaN, progress = float.NaN;
         Phase framePhase = CurrentPhase; // so the Return that submits the questionnaire does not also skip the rest
@@ -240,6 +246,7 @@ public class ElbowStudySession : MonoBehaviour
 
     private void OnDisable()
     {
+        link?.Dispose();
         if (proto == null) return;
         proto.StopCalibration();
         proto.EndReferencePulse();
@@ -303,6 +310,7 @@ public class ElbowStudySession : MonoBehaviour
         }
         LogEvent($"phase {p}" + (p == Phase.Announce || p == Phase.Task || p == Phase.Questionnaire
             ? $" stance={CurStance} condition={CurCondition} block={blockNumber}" : p == Phase.StanceIntro || p == Phase.Practice ? $" stance={CurStance}" : ""));
+        if (p==Phase.Done) FlushAll();
     }
 
     private void ConfigureCondition(Condition c)
@@ -318,6 +326,7 @@ public class ElbowStudySession : MonoBehaviour
     /// <summary>Experimenter's "Continue" for phases that wait on them.</summary>
     public void Continue()
     {
+        if (link!=null && !link.Connected) { panelMessage="Mac disconnected"; return; }
         if (paused) { panelMessage = "Paused after STOP: press Resume first."; return; }
         switch (CurrentPhase)
         {
@@ -638,10 +647,11 @@ public class ElbowStudySession : MonoBehaviour
     private void UpdatePanel(Vector3 head)
     {
         string text;
-        if (paused) text = "Paused.\nThe experimenter will check in with you.";
+        if (paused && link!=null && !link.Connected) text = "Paused.\n"+PairingText();
+        else if (paused) text = "Paused.\nThe experimenter will check in with you.";
         else switch (CurrentPhase)
         {
-            case Phase.Idle: text = "Welcome. Please wait for the experimenter."; break;
+            case Phase.Idle: text = link!=null || linkError!=null ? PairingText() : "Welcome. Please wait for the experimenter."; break;
             case Phase.Calibration: text = "Calibration.\nPlease follow the experimenter's instructions."; break;
             case Phase.StanceIntro: text = StanceText(CurStance) + "\n\n" + taskInstruction + (practiceTrials > 0 ? "\n\nFirst, some practice." : ""); break;
             case Phase.Announce:
@@ -765,7 +775,7 @@ public class ElbowStudySession : MonoBehaviour
                 ? Path.GetFullPath(Path.Combine(Application.dataPath, "..", "ElbowLogs"))
                 : Path.Combine(Application.persistentDataPath, "ElbowLogs");
             Directory.CreateDirectory(folder);
-            string stem = Path.Combine(folder, $"study_{(preview ? "DRY_" : "")}{QuestProElbowPrototype.SafeId(ParticipantId)}_{DateTime.Now:yyyyMMdd_HHmmss}");
+            string stem = Path.Combine(folder, $"study_{(preview ? "DRY_" : "")}{QuestProElbowPrototype.SafeId(ParticipantId)}_{DateTime.Now:yyyyMMdd_HHmmss_fff}");
             framesLog = Open(stem + "_frames.csv",
                 "t_unity_s,phase,stance,condition,block,trial,trial_state,practice,probe,width_m,direction," +
                 "head_x,head_y,head_z,head_fwd_m,head_side_m,cursor_x,cursor_y,cursor_z,shoulder_x,shoulder_y,shoulder_z,shoulder_valid," +
@@ -778,8 +788,10 @@ public class ElbowStudySession : MonoBehaviour
             questLog = Open(stem + "_questionnaire.csv",
                 "participant,stance,condition,block," + string.Join(",", Array.ConvertAll(questionnaire.items, i => i.key)) + ",duration_s");
             eventsLog = Open(stem + "_events.csv", "t_unity_s,event");
+            FlushAll();
+            if (link!=null) link.LogStem=stem;
         }
-        catch (Exception e) { Debug.LogError("[Study] Could not open logs: " + e.Message, this); }
+        catch (Exception e) { CloseLogs(); Debug.LogError("[Study] Could not open logs: " + e.Message, this); }
     }
 
     private static StreamWriter Open(string path, string header)
@@ -791,7 +803,7 @@ public class ElbowStudySession : MonoBehaviour
 
     private void WriteFrame(Vector3 head, Vector3 cursorPos, float dev, float progress)
     {
-        if (framesLog == null || CurrentPhase == Phase.Idle) return;
+        if (framesLog == null || CurrentPhase == Phase.Idle || CurrentPhase == Phase.Done) return;
         bool inTrial = CurrentPhase == Phase.Task || CurrentPhase == Phase.Practice;
         Trial t = inTrial && trialIdx < trials.Count ? trials[trialIdx] : default;
         Vector3 rel = head - anchorHead;

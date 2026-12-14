@@ -1,4 +1,4 @@
-**Elbow SIID v3** · [试跑说明](5_APIs/2_Unity_API/Assets/2_Scripts/2_ElbowPrototype/README.md) · [离线鼠标预览](Study/Preview.html)
+**Quest 3 + Mac** · [安装与配对](Study/Mac/README.md) · [实验设计](5_APIs/2_Unity_API/Assets/2_Scripts/2_ElbowPrototype/README.md) · [离线鼠标预览](Study/Preview.html)
 
 <img width="891" height="933" alt="image" src="https://github.com/user-attachments/assets/09a8390b-1706-41a7-b148-da51ab39a24d" />link to the same wifi<br>
 port is 8888 and 8080
