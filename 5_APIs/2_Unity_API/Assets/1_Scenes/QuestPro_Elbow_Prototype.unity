@@ -661,7 +661,7 @@ MonoBehaviour:
   connectionType: 1
   portName: COM12
   baudRate: 921600
-  ipAddress: 192.168.4.1
+  ipAddress: 192.168.1.6
   wifiPort: 8080
   useDiscovery: 1
   targetDeviceId: 604FE0

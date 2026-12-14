@@ -10,7 +10,8 @@
 
 1. 在 Mac 的 Unity Hub 中登录并激活可用许可证。工程版本为 6000.0.46f1，包含 Android Build Support、SDK、NDK、OpenJDK。若使用其他安装位置，设置环境变量 `UNITY_ROOT` 指向包含 Unity.app 和 PlaybackEngines 的目录。
 2. 关闭已打开的同一 Unity 工程。双击 **Build.command**，等待终端显示构建成功。首次下载 Meta XR、OpenXR 等包需要网络。构建结果为本目录的 `Quest3-SIID.apk`，详细记录在 `Build.log`。新包名为 `com.etactilekit.quest3.siid`。如果在 Unity 内构建，请先保存场景，切换 Android，再使用 eTactileKit → Quest 3 → Build Standalone Study APK。手动构建的包请用自己的安装工具部署。
-3. 在 Quest 3 启用开发者模式，通过 USB 连接唯一一台头显，在头显中允许 USB 调试。双击 **Install.command**。脚本检查设备型号并使用 Unity 自带的 ADB 安装或更新该应用。完成后可拔掉数据线。
+3. 在 Quest 3 启用开发者模式，通过 USB 连接唯一一台头显，在头显中允许 USB 调试。双击 **Install.command**。脚本检查设备型号并使用 Unity 自带的 ADB 安装或更新该应用。完成后可拔掉数据线。只有头显的 owner 账号能批准 USB 调试；副用户登录时弹窗不会出现。
+   - **Quest Pro 试跑：** 同一个安装包也能装在 Quest Pro 上，Install.command 会接受并给出提示。Pro 只有低精度身体追踪，肘角由手的位置推算，误差较大，只能用来检查流程，不能用于正式数据或肘角验证。
 4. 在头显的应用列表中启动 **Quest 3 Elbow Study**。如有提示，授予身体追踪权限。按默认 Dry Run 进行试跑，刺激设备保持断开。实验员在头显启动画面读取 IPv4 地址和 12 位配对码，再交给参与者。
 
 ## 每次试跑
@@ -28,3 +29,7 @@
 - 页面超过约 4 秒没有向 Mac 服务请求状态时，服务会断开连接。头显端约 2 秒未收到有效通信会暂停流程。网络中断、追踪丢失、切换应用和停止行为都需要在真实设备上验证。
 - Dry Run 在场景中默认打开，Mac 页面无法解除锁定。设备模式沿用 Unity 场景的研究设置和指定电极列表。实际刺激前需要独立完成设备台架、急停、追踪、感知和伦理流程验证。没有对任何人体或设备做输出测试。
 - 已通过 Unity 6000.0.46f1 完整构建与 APK 签名验证。包名 com.etactilekit.quest3.siid，版本 0.1.0，ARM64，默认无刺激输出。尚未验证头显真机运行或设备输出。
+
+## 板子在屏蔽广播的网络上
+
+`aid-lab_IoT_2.5G` 会丢弃广播，自动发现收不到回应。头显应用和 Board.command 除了广播，还会直接向已知地址 192.168.1.6 发送查询，并仍按回复里的 ID 只认 604FE0。板子地址变了时，在场景的 ETactileKitManager 里改 IP Address，在 board_status.py 里改 KNOWN_IPS。最好请管理路由器的人把这个地址固定分配给板子。

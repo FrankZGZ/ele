@@ -27,7 +27,7 @@ public partial class ElbowStudySession
     {
         if (link == null) return "Mac link unavailable: " + linkError;
         if (link.Connected) return "Mac connected. Please wait for the experimenter.";
-        return "Elbow Study   /   Quest 3\nOpen the Mac console and pair\n" + link.Address + "     Code: " + link.Code;
+        return "Elbow Study   /   " + SystemInfo.deviceModel + "\nOpen the Mac console and pair\n" + link.Address + "     Code: " + link.Code;
     }
     void PauseRemote()
     {

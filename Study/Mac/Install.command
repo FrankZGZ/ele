@@ -12,9 +12,13 @@ if [[ "$("$adb" -d get-state 2>/dev/null || true)" != device ]]; then
     exit 1
 fi
 model=$("$adb" -d shell getprop ro.product.model | tr -d '\r')
-if [[ "$model" != "Quest 3" && "$model" != "Meta Quest 3" ]]; then
-    echo "未识别为 Quest 3，已停止。设备型号 $model"
-    exit 1
-fi
+case "$model" in
+    "Quest 3"|"Meta Quest 3") ;;
+    "Quest Pro"|"Meta Quest Pro")
+        echo "检测到 Quest Pro：可以试跑流程，但只有低精度身体追踪，肘角误差较大，不能用于正式数据或肘角验证。" ;;
+    *)
+        echo "未识别为 Quest 3 或 Quest Pro，已停止。设备型号 $model"
+        exit 1 ;;
+esac
 "$adb" -d install -r Quest3-SIID.apk
 echo "安装完成。头显打开 Quest 3 Elbow Study，在 Mac 双击 Start.command。"
