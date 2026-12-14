@@ -600,31 +600,6 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &553451940
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 553451936}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 3a4664d89af74fcf8a6c52bc70b13924, type: 3}
-  m_Name:
-  m_EditorClassIdentifier:
-  proto: {fileID: 553451937}
-  rig: {fileID: 264564166}
-  dryRun: 1
-  participantNumber: 1
-  stimulatedArm: 1
-  sharedOnset: 45
-  sharedPlateau: 60
-  widths:
-  - 0.03
-  - 0.06
-  repsPerCell: 2
-  practiceTrials: 4
-  probeTrials: 2
 --- !u!114 &553451937
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -640,13 +615,14 @@ MonoBehaviour:
   rig: {fileID: 264564166}
   body: {fileID: 338355818}
   manager: {fileID: 553451938}
-  arm: 0
+  arm: 1
   allElectrodes: 0
   electrodeIds: 00000000
-  startAngle: 30
-  stopAngle: 20
-  fullAngle: 100
-  maximumGain: 0.25
+  requestHighFidelity: 1
+  stimMode: 2
+  onsetAngle: 45
+  plateauAngle: 60
+  hysteresisDeg: 2.5
   sendRate: 50
   enableFilter: 1
   spikeMedianWindow: 3
@@ -656,16 +632,19 @@ MonoBehaviour:
   lineMaterial: {fileID: 2100000, guid: a30223daea978664eafa7ec309bca403, type: 2}
   showAvatar: 1
   showSkeletonLines: 0
-  useThresholds: 1
+  zeroOffsetDeg: 0
+  romMaxDeg: 0
   participantId: P00
-  perceptionThreshold: 0
-  discomfortThreshold: 0
-  upperFraction: 0.8
+  tactileLow: 0
+  cueIntensity: 0
+  minIntensity: 0
+  maxIntensity: 0
   hardCap: 450
   calibrationStep: 5
   calibrationMax: 450
   calibrationBlink: 1
   blinkInterval: 0.5
+  studyMode: 0
   enableLog: 1
 --- !u!114 &553451938
 MonoBehaviour:
@@ -721,6 +700,72 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &553451940
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 553451936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a4664d89af74fcf8a6c52bc70b13924, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  proto: {fileID: 553451937}
+  rig: {fileID: 264564166}
+  tubeMaterial: {fileID: 2100000, guid: 3bea4c3d72c234903b34617e378f1b3d, type: 2}
+  participantNumber: 1
+  stimulatedArm: 1
+  clearCalibrationAtStart: 1
+  sharedOnset: 45
+  sharedPlateau: 60
+  dryRun: 1
+  widths:
+  - 0.03
+  - 0.06
+  repsPerCell: 2
+  probeTrials: 2
+  practiceTrials: 4
+  nearDepth: 0.5
+  farDepth: 0.95
+  lateralAmplitude: 0.08
+  cycles: 1.5
+  heightBelowShoulder: 0.1
+  cursorOffset: {x: 0, y: 0, z: 0.05}
+  homeRadius: 0.15
+  startHoldSeconds: 0.3
+  trialTimeoutSeconds: 30
+  taskInstruction: 'Move the white ball through the tube, from the start ball to
+    the blue ball,
+
+    as quickly and as accurately as you can.'
+  warmUpReps: 4
+  restSeconds: 60
+  referencePulseSeconds: 1
+  armLength: 0
+  questionnaire:
+    items:
+    - key: intensity
+      prompt: How strong was the stimulation in this part?
+      low: no sensation
+      high: strongest I could tolerate
+    - key: pain
+      prompt: How painful was the stimulation in this part?
+      low: no pain
+      high: worst pain imaginable
+    - key: unpleasantness
+      prompt: How unpleasant was it?
+      low: not at all unpleasant
+      high: most unpleasant I could tolerate
+    - key: fear
+      prompt: How worried were you that bending your elbow would trigger stimulation?
+      low: not at all worried
+      high: extremely worried
+    - key: fatigue
+      prompt: How tired is your arm? (Borg CR10)
+      low: nothing at all
+      high: extremely strong (almost maximal)
 --- !u!1 &617207641
 GameObject:
   m_ObjectHideFlags: 0
@@ -787,6 +832,8 @@ MonoBehaviour:
   hideHead: 1
   useXrHands: 1
   fitArmLength: 1
+  pinArmJoints: 1
+  maxStretch: 0.5
 --- !u!4 &785524604
 Transform:
   m_ObjectHideFlags: 0
