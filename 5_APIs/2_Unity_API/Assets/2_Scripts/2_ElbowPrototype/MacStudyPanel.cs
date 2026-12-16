@@ -14,9 +14,12 @@ public partial class ElbowStudySession
     {
         public string participant, phase, stance, condition, step, note, schedule, mode, direction;
         public int block, trial, count, output, target, level, t0, t1, p0, p1;
-        public bool dry, paused, tracking, probe, kit, calibration, zeroSet, romSet;
-        public float angle, length, width, x, y, z, headZ;
+        public bool dry, paused, tracking, probe, kit, calibration, zeroSet, romSet, manual;
+        public float angle, length, width, x, y, z, headZ, pathLength, elapsed, lastTime;
     }
+
+    // Arm: session 154357. Currents: session 161438, 32 electrodes. 2026-12-15.
+    const float PilotZeroDeg = 12.5f, PilotRomDeg = 102.3f, PilotArmLength = 0.659f;
 
     void StartMacPanel()
     {
@@ -27,7 +30,7 @@ public partial class ElbowStudySession
     {
         if (link == null) return "Mac link unavailable: " + linkError;
         if (link.Connected) return "Mac connected. Please wait for the experimenter.";
-        return "Elbow Study   /   " + SystemInfo.deviceModel + "\nOpen the Mac console and pair\n" + link.Address + "     Code: " + link.Code;
+        return "Elbow Study   /   " + SystemInfo.deviceModel + "\nOpen the operator console and pair\n" + "Headset IP: " + link.Address;
     }
     void PauseRemote()
     {
@@ -54,7 +57,7 @@ public partial class ElbowStudySession
             if (paused) { if (action=="resume") Resume(); continue; }
             if (CurrentPhase==Phase.Idle)
             {
-                if (!action.StartsWith("start-") || !int.TryParse(action.Substring(6),out int id) || id<1 || id>9999) continue;
+                if (!action.StartsWith("start-") || !int.TryParse(action.Substring(6),out int id) || id<0 || id>9999) continue;
                 participantNumber=id;
                 proto.participantId=ParticipantId;
                 order=Williams[WilliamsRow];
@@ -63,16 +66,20 @@ public partial class ElbowStudySession
                 if (link.LogStem==null) { panelMessage="Cannot open logs. Check storage."; continue; }
                 LogEvent($"start {ParticipantId} {string.Join(">",order)} {string.Join(">",stanceOrder)} arm={stimulatedArm} dry={preview}");
                 Continue();
+                // Participant 0 is the pilot: start with the stored arm values and current levels.
+                if (id==0) { proto.LoadBodyCalibration(PilotZeroDeg, PilotRomDeg); armLength=PilotArmLength; proto.tactileLow=100; proto.cueIntensity=200; proto.minIntensity=230; proto.maxIntensity=270; LogEvent($"pilot values L={armLength:F3} T=100/200 P=230/270"); }
                 continue;
             }
             if (action=="next") { Continue(); continue; }
+            if (action=="auto") { manualStart=!manualStart; LogEvent($"manual start {manualStart}"); continue; }
+            if (action=="go") { if ((CurrentPhase==Phase.Practice || CurrentPhase==Phase.Task) && trialState==TrialState.Home) goRequested=true; continue; }
             if (CurrentPhase==Phase.Calibration)
             {
                 if (action=="zero") SetZero();
                 if (action=="rom") SetRom();
                 if (action=="length") SetArmLength(hand);
                 if (preview) continue;
-                if (action=="connect") proto.RequestReconnect();
+                if (action=="connect") { proto.StopCalibration(); proto.ClearBodyCalibration(); armLength=0; proto.RequestReconnect(); }
                 if (action=="cal-on" && !proto.Calibrating && proto.TrackingValid) proto.RequestCalibrationToggle();
                 if (action=="cal-off") proto.StopCalibration();
                 if (proto.Calibrating)
@@ -102,9 +109,10 @@ public partial class ElbowStudySession
             mode=proto.ModeName,block=blockNumber,trial=path?trialIdx+1:0,count=path?trials.Count:0,
             output=proto.OutputIntensity,target=proto.TargetIntensity,level=proto.CalibrationIntensity,
             t0=proto.tactileLow,t1=proto.cueIntensity,p0=proto.minIntensity,p1=proto.maxIntensity,
-            dry=preview,paused=paused,tracking=proto.TrackingValid,probe=t.probe,kit=proto.manager.IsConnected,
+            dry=preview,paused=paused,manual=manualStart,tracking=proto.TrackingValid,probe=t.probe,kit=proto.manager.IsConnected,
             calibration=proto.Calibrating,zeroSet=proto.ZeroSet,romSet=proto.RomSet,
             angle=proto.Flexion,length=armLength,width=t.width*100,direction=path?(t.push?"Push":"Pull"):"",
+            pathLength=path?track.Length*100:0,elapsed=path && trialState==TrialState.Running?runTime:0,lastTime=mt,
             x=Vector3.Dot(rel,anchorRight),y=rel.y,z=Vector3.Dot(rel,anchorFwd),headZ=Vector3.Dot(head-anchorHead,anchorFwd)
         });
     }

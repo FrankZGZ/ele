@@ -16,9 +16,11 @@ internal sealed class QuestStudyLink : IDisposable
     readonly Thread worker;
     volatile bool closing;
     volatile TcpClient peer;
+    string owner; // first computer to talk to us; others are refused until the app restarts
     long lastBeat;
     public volatile string State = "{}", LogStem;
-    public readonly string Code = Guid.NewGuid().ToString("N").Substring(0,12);
+    // No pairing code: whoever reaches this port can drive the study. The console uses the same fixed key.
+    public const string Code = "000000";
     public volatile string Address = "Checking Wi-Fi";
     public bool Connected => DateTime.UtcNow.Ticks - Interlocked.Read(ref lastBeat) < TimeSpan.TicksPerSecond * 2;
     public bool Read(out string action) => commands.TryDequeue(out action);
@@ -54,6 +56,8 @@ internal sealed class QuestStudyLink : IDisposable
                 {
                     peer = client;
                     if (closing) return;
+                    string from = ((IPEndPoint)client.Client.RemoteEndPoint).Address.ToString();
+                    if (owner != null && owner != from) continue;
                     client.NoDelay = true;
                     client.ReceiveTimeout = client.SendTimeout = 1800;
                     using (var stream = client.GetStream()) Exchange(stream);
@@ -102,11 +106,12 @@ internal sealed class QuestStudyLink : IDisposable
             int split = line.IndexOf(' ');
             if (split != 44) return;
             string body=line.Substring(split+1), context=nonce+":"+seq+":";
-            if (!Equal(line.Substring(0,split),Sign(Code,context+"M:"+body))) return;
+            if (!Equal(line.Substring(0,split),Sign(Code,context+"M:"+body))) { Thread.Sleep(1000); return; }
             string[] f=body.Split('|');
             if (f.Length!=4 || !int.TryParse(f[1],out int index) || index<0 || index>=4 ||
                 !long.TryParse(f[2],out long offset) || offset<0) return;
             Interlocked.Exchange(ref lastBeat,DateTime.UtcNow.Ticks);
+            if (owner == null) owner = ((IPEndPoint)peer.Client.RemoteEndPoint).Address.ToString();
             if (f[0]=="stop")
             {
                 while(commands.TryDequeue(out _)) { }

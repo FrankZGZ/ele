@@ -21,7 +21,7 @@ class Connection:
         self.stop = threading.Event()
         self.pending = ''
         self.info = {}
-        self.message = '正在配对…'
+        self.message = 'Pairing…'
         self.stem = ''
         self.sizes = {}
         self.last = self.ui = time.monotonic()
@@ -36,12 +36,12 @@ class Connection:
                 with sock.makefile('rb') as reader:
                     nonce = reader.readline(64).strip()
                     if not re.fullmatch(b'[a-f0-9]{32}', nonce):
-                        raise ValueError('配对握手失败')
+                        raise ValueError('Pairing handshake failed')
                     seq = 0
                     while not self.stop.is_set():
                         with lock:
                             if time.monotonic()-self.ui>4:
-                                raise ValueError('控制台未响应，已断开')
+                                raise ValueError('Console not responding, disconnected')
                             cmd, self.pending = self.pending, ''
                         i = seq%4
                         path = DATA / (self.stem+'_'+FILES[i]+'.csv')
@@ -51,19 +51,19 @@ class Connection:
                         sock.sendall(mac(self.key,ctx+b'M:'+body)+b' '+body+b'\n')
                         sig, _, answer = reader.readline(65536).rstrip(b'\n').partition(b' ')
                         if not hmac.compare_digest(sig,mac(self.key,ctx+b'Q:'+answer)):
-                            raise ValueError('配对码不符或连接中断')
+                            raise ValueError('Wrong code or connection lost')
                         name,size,chunk,status = answer.split(b'|',3)
                         name = name.decode('ascii')
                         state=json.loads(status)
                         if name and not re.fullmatch(r'study_(DRY_)?P[0-9]{2,4}_[0-9]{8}_[0-9]{6}_[0-9]{3}',name):
-                            raise ValueError('未知的实验文件名')
+                            raise ValueError('Unknown study file name')
                         if name and name==self.stem:
                             DATA.mkdir(exist_ok=True,mode=0o700)
                             raw=base64.b64decode(chunk,validate=True)
                             if offset+len(raw)>int(size):
-                                raise ValueError('本地文件长度异常，保留原文件并停止同步')
+                                raise ValueError('Local file length mismatch; sync stopped, file kept')
                             with path.open('ab') as f:
-                                if f.tell()!=offset: raise ValueError('文件已被其他进程更改')
+                                if f.tell()!=offset: raise ValueError('File changed by another process')
                                 f.write(raw)
                             with lock: self.sizes[FILES[i]]=(offset+len(raw),int(size))
                         elif name!=self.stem:
@@ -74,7 +74,7 @@ class Connection:
                             self.info=state
                             self.last=time.monotonic()
                             self.connected=True
-                            self.message='已连接'
+                            self.message='Connected'
                         seq+=1
                         self.stop.wait(.08)
         except (OSError,ValueError,binascii.Error) as e:
@@ -82,8 +82,8 @@ class Connection:
         finally:
             with lock:
                 self.connected=False
-                if self.stop.is_set(): self.message='已断开'
-                elif self.message=='已连接': self.message='连接已断开'
+                if self.stop.is_set(): self.message='Disconnected'
+                elif self.message=='Connected': self.message='Connection lost'
 
     def view(self):
         self.ui=time.monotonic()
@@ -108,7 +108,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply((ROOT/'index.html').read_bytes().replace(b'__TOKEN__',TOKEN.encode()),'text/html; charset=utf-8')
         if self.headers.get('X-Study')!=TOKEN: return self.send_error(403)
         if self.path=='/status':
-            with lock: view=active.view() if active else dict(online=False,message='等待配对',state={})
+            with lock: view=active.view() if active else dict(online=False,message='Waiting to pair',state={})
             return self.reply(view)
         if self.path=='/export' and active and active.stem:
             stem=active.stem
@@ -116,7 +116,7 @@ class Handler(BaseHTTPRequestHandler):
             with zipfile.ZipFile(out,'w',zipfile.ZIP_DEFLATED) as z:
                 for suffix in FILES:
                     p=DATA/(stem+'_'+suffix+'.csv')
-                    if not p.exists(): return self.reply({'error':'等待四个文件同步'},code=409)
+                    if not p.exists(): return self.reply({'error':'Waiting for all four files'},code=409)
                     z.writestr(p.name,p.read_bytes())
             return self.reply(out.getvalue(),'application/zip')
         self.send_error(404)
@@ -126,30 +126,29 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(403)
         try:
             n=int(self.headers.get('Content-Length','0'))
-            if not 0<n<=512: raise ValueError('请求长度异常')
+            if not 0<n<=512: raise ValueError('Bad request length')
             data=json.loads(self.rfile.read(n))
             cmd=data['cmd']
             with lock:
                 if cmd=='pair':
                     ip=ipaddress.IPv4Address(data['ip'])
                     if not any(ip in ipaddress.ip_network(s) for s in ('10.0.0.0/8','172.16.0.0/12','192.168.0.0/16','127.0.0.1/32')):
-                        raise ValueError('请输入本地网络 IPv4 地址')
-                    key=data['code'].strip().lower()
-                    if not re.fullmatch('[a-f0-9]{12}',key): raise ValueError('请输入头显上的 12 位配对码')
-                    if active and active.connected: raise ValueError('请先断开当前配对')
+                        raise ValueError('Enter a local network IPv4 address')
+                    key='000000'
+                    if active and active.connected: raise ValueError('Disconnect the current headset first')
                     if active: active.stop.set()
                     active=Connection(str(ip),key)
                     threading.Thread(target=active.run,daemon=True).start()
                 elif cmd=='disconnect' and active:
                     active.stop.set()
-                elif not active or not active.connected: raise ValueError('头显未连接')
+                elif not active or not active.connected: raise ValueError('Headset not connected')
                 elif cmd=='stop': active.pending='stop'
                 else:
-                    if active.pending: raise ValueError('等待上一条指令')
-                    if not re.fullmatch(r'start-[1-9][0-9]{0,3}|next|resume|zero|rom|length|connect|cal-on|cal-off|up|down|drop|[tp]-(low|high)|pulse|rate-(10|[0-9])',cmd):
-                        raise ValueError('无效指令')
+                    if active.pending: raise ValueError('Previous command still pending')
+                    if not re.fullmatch(r'start-(0|[1-9][0-9]{0,3})|go|auto|next|resume|zero|rom|length|connect|cal-on|cal-off|up|down|drop|[tp]-(low|high)|pulse|rate-(10|[0-9])',cmd):
+                        raise ValueError('Invalid command')
                     if data.get('phase')!=active.info.get('phase') or data.get('block')!=active.info.get('block'):
-                        raise ValueError('阶段已更新，请重试')
+                        raise ValueError('Phase changed, try again')
                     active.pending=f"{cmd}:{data['phase']}:{data['block']}"
             self.reply({'ok':True})
         except (ValueError,KeyError,TypeError,AttributeError) as exc:
@@ -160,7 +159,7 @@ if __name__=='__main__':
     srv=ThreadingHTTPServer(('127.0.0.1',0),Handler)
     srv.addr='127.0.0.1:'+str(srv.server_port)
     url='http://'+srv.addr+'/'
-    print('Quest 3 · Mac console',url,'\nCSV:',DATA,flush=True)
+    print('Operator console',url,'\nCSV:',DATA,flush=True)
     if '--no-browser' not in sys.argv: webbrowser.open(url)
     try: srv.serve_forever()
     except KeyboardInterrupt: pass

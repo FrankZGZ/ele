@@ -40,8 +40,8 @@ public partial class ElbowStudySession : MonoBehaviour
     private bool preview;
 
     [Header("Steering task")]
-    public float[] widths = { 0.03f, 0.06f };
-    [Min(1)] public int repsPerCell = 2;          // 2 widths x 2 directions x 2 = 8 paths per block
+    public float[] widths = { 0.03f, 0.045f, 0.06f, 0.09f };
+    [Min(1)] public int repsPerCell = 1;          // 4 widths x 2 directions x 1 = 8 paths per block
     [Min(0)] public int probeTrials = 2;          // extra unannounced no-stimulation paths (Tactile, Painful)
     [Min(0)] public int practiceTrials = 4;
     [Tooltip("Path depth range as fractions of arm length L, measured forward from the shoulder.")]
@@ -85,7 +85,7 @@ public partial class ElbowStudySession : MonoBehaviour
 
     public Phase CurrentPhase { get; private set; } = Phase.Idle;
     public string ParticipantId => "P" + participantNumber.ToString("00");
-    public int WilliamsRow => (participantNumber - 1) % Williams.Length;
+    public int WilliamsRow => Mathf.Max(0, participantNumber - 1) % Williams.Length;
     public bool WallFirst => ((participantNumber - 1) / Williams.Length) % 2 == 0;
 
     private Condition[] order;
@@ -102,6 +102,8 @@ public partial class ElbowStudySession : MonoBehaviour
     private int trialSegment;
     private bool inTunnel;
     private bool paused;
+    private bool manualStart = true;   // the experimenter releases each path with Space
+    private bool goRequested;
     private float phaseStart, restUntil;
     private string panelMessage = "";
 
@@ -142,7 +144,7 @@ public partial class ElbowStudySession : MonoBehaviour
         preview = dryRun;
         proto.OutputLocked = preview;
         if (preview) proto.manager.enabled = false;
-        proto.allElectrodes = false;
+        proto.allElectrodes = true; // one pad alone was not perceptible at the elbow
         proto.stimMode = QuestProElbowPrototype.StimMode.Off;
         proto.showPcPanel = false;
         if (preview || clearCalibrationAtStart || Application.platform==RuntimePlatform.Android)
@@ -214,7 +216,7 @@ public partial class ElbowStudySession : MonoBehaviour
                     StepTrial(head, cursorPos, out dev, out progress);
                     break;
                 case Phase.Questionnaire:
-                    questionnaire.Tick(stimulatedArm == QuestProElbowPrototype.TrackedArm.Right ? XRNode.LeftHand : XRNode.RightHand);
+                    questionnaire.Tick(rig.centerEyeAnchor, rig.leftHandAnchor, rig.rightHandAnchor, stimulatedArm == QuestProElbowPrototype.TrackedArm.Right);
                     if (questionnaire.Done) { WriteQuestionnaire(); SetPhase(Phase.Rest); }
                     break;
                 case Phase.Rest:
@@ -228,6 +230,7 @@ public partial class ElbowStudySession : MonoBehaviour
         if (!preview && !paused && Input.GetKeyDown(KeyCode.F)) ReferencePulse();
         if (Input.GetKeyDown(KeyCode.L)) SetArmLength(cursorPos);
 #endif
+        questionnaire.SetVisible(CurrentPhase == Phase.Questionnaire && !paused);
         UpdatePanel(head);
         WriteFrame(head, cursorPos, dev, progress);
     }
@@ -362,7 +365,7 @@ public partial class ElbowStudySession : MonoBehaviour
     private string MissingCalibration()
     {
         var m = new List<string>();
-        if (widths == null || widths.Length != 2 || Array.Exists(widths, w => !(w > 0)) || repsPerCell < 1) m.Add("check widths and repetitions");
+        if (widths == null || widths.Length < 2 || Array.Exists(widths, w => !(w > 0)) || repsPerCell < 1) m.Add("check widths and repetitions");
         if (sharedOnset < 0 || sharedPlateau < sharedOnset + 1) m.Add("invalid angle range");
         if (preview)
         {
@@ -371,7 +374,7 @@ public partial class ElbowStudySession : MonoBehaviour
         }
         if (!proto.ZeroSet) m.Add("elbow zero");
         if (!proto.RomSet) m.Add("ROM max");
-        else if (proto.romMaxDeg <= 110f) m.Add($"ROM {proto.romMaxDeg:F0} deg is not above 110 (screening)");
+        else if (participantNumber != 0 && proto.romMaxDeg <= 110f) m.Add($"ROM {proto.romMaxDeg:F0} deg is not above 110 (screening)");
         if (armLength <= 0.2f) m.Add("arm length L");
         if (!proto.LevelsValid(QuestProElbowPrototype.StimMode.Cue)) m.Add("T low / T high");
         if (!proto.LevelsValid(QuestProElbowPrototype.StimMode.Graded)) m.Add("I_min / I_max");
@@ -412,8 +415,14 @@ public partial class ElbowStudySession : MonoBehaviour
     //--------------------------------------------------------------------------------------//
     private void StartTrials(bool practice)
     {
-        BuildTrials(practice);
-        AnchorTrials();
+        try { BuildTrials(practice); AnchorTrials(); }
+        catch (Exception e)
+        {
+            Debug.LogError("[Study] Could not start the paths: " + e);
+            LogEvent("ERROR starting paths: " + e.Message);
+            panelMessage = "Could not start the paths: " + e.Message;
+            paused = true;
+        }
     }
 
     private void BuildTrials(bool practice)
@@ -426,7 +435,7 @@ public partial class ElbowStudySession : MonoBehaviour
                 cells.Add(new Trial { width = w, push = push, practice = practice });
         if (practice)
         {
-            for (int i = 0; i < practiceTrials; i++) trials.Add(cells[i % cells.Count]);
+            for (int i = 0; i < practiceTrials; i++) trials.Add(cells[(i * 3) % cells.Count]); // spread over the widths
             Shuffle(trials, rng);
         }
         else
@@ -436,8 +445,9 @@ public partial class ElbowStudySession : MonoBehaviour
             if (CurCondition == Condition.Tactile || CurCondition == Condition.Painful)
                 for (int i = 0; i < probeTrials; i++)
                 {
-                    int offset = participantNumber - 1 + stanceIdx;
+                    int offset = Mathf.Max(0, participantNumber - 1) + stanceIdx; // participant 0 (pilot) behaves like 1
                     int widthIndex = (i + offset) % widths.Length;
+                    if (widthIndex < 0) widthIndex += widths.Length;
                     var t = cells[2 * widthIndex + ((i + offset / 2) % 2)];
                     t.probe = true;
                     trials.Add(t); // probes always come last, with no announcement
@@ -457,8 +467,11 @@ public partial class ElbowStudySession : MonoBehaviour
         anchorShoulder = proto.ShoulderValid ? proto.ShoulderPosition
                        : anchorHead + Vector3.down * 0.25f + anchorRight * (0.18f * side);
         LogEvent($"block anchor head={V(anchorHead)} shoulder={V(anchorShoulder)} fwd={V(anchorFwd)} shoulder_tracked={proto.ShoulderValid}");
-        float floorY = rig.trackingSpace.position.y;
+        // With an eye-level tracking origin the head sits near y = 0 (not 1.6 m above it), so the floor is below it.
+        float originY = rig.trackingSpace.position.y;
+        float floorY = anchorHead.y - originY < 0.9f ? anchorHead.y - 1.6f : originY;
         homeMarker.position = new Vector3(anchorHead.x, floorY + 0.002f, anchorHead.z);
+        LogEvent($"floor y={floorY:F2} (head y={anchorHead.y:F2}, origin y={originY:F2})");
         trialIdx = 0;
         BeginTrial();
     }
@@ -498,7 +511,9 @@ public partial class ElbowStudySession : MonoBehaviour
         if (t.probe) proto.Disarm();
         proto.SuppressOutput = t.probe;
         track.Build(MakePath(armLength > 0.2f ? armLength : 0.65f, t.push), t.width);
+        pathLength = track.Length;
         trialState = TrialState.Home;
+        goRequested = false;
         stateTime = Time.unscaledTime;
         holdTime = 0;
         trialSegment = 0;
@@ -506,6 +521,7 @@ public partial class ElbowStudySession : MonoBehaviour
         LogEvent($"trial {trialIdx} begin width={t.width:F3} dir={(t.push ? "push" : "pull")} probe={t.probe} practice={t.practice}");
     }
 
+    private float pathLength;
     private float validTrackingTime;
     private void ResetMetrics()
     {
@@ -532,11 +548,12 @@ public partial class ElbowStudySession : MonoBehaviour
             case TrialState.Home:
                 homeMarker.gameObject.SetActive(true);
                 track.Show(false);
-                if (horiz <= homeRadius) { trialState = TrialState.Ready; holdTime = 0; }
+                if (goRequested) { goRequested = false; trialState = TrialState.Ready; holdTime = 0; LogEvent($"trial {trialIdx} released by experimenter"); }
+                else if (!manualStart && horiz <= homeRadius) { trialState = TrialState.Ready; holdTime = 0; }
                 break;
             case TrialState.Ready:
             case TrialState.Go:
-                homeMarker.gameObject.SetActive(false);
+                homeMarker.gameObject.SetActive(true);
                 track.Show(true);
                 bool inStart = Vector3.Distance(cursorPos, track.StartPoint) <= track.BallRadius;
                 if (trialState == TrialState.Ready)
@@ -552,6 +569,7 @@ public partial class ElbowStudySession : MonoBehaviour
                 }
                 break;
             case TrialState.Running:
+                homeMarker.gameObject.SetActive(false);
                 runTime += dt;
                 dev = track.Project(cursorPos, trialSegment, 2, 12, out int seg, out progress);
                 trialSegment = Mathf.Max(trialSegment, seg); // progress only moves forward
@@ -644,6 +662,39 @@ public partial class ElbowStudySession : MonoBehaviour
         ? "Keep your back against the wall for this part."
         : "In this part you can move your body and step however you like.";
 
+    private string TrialHint(Vector3 head)
+    {
+        if (trials.Count == 0 || trialIdx >= trials.Count) return "";
+        string count = (CurrentPhase == Phase.Practice ? "Practice " : "") + $"{trialIdx + 1} / {trials.Count}";
+        switch (trialState)
+        {
+            case TrialState.Home:
+            {
+                if (manualStart) return $"{count}\nGet ready.\nThe experimenter will start this path.";
+                Vector3 rel = head - anchorHead;
+                float ahead = Vector3.Dot(rel, anchorFwd), side = Vector3.Dot(rel, anchorRight);
+                var move = new List<string>();
+                if (Mathf.Abs(ahead) > 0.04f) move.Add($"{Mathf.Abs(ahead) * 100f:F0} cm {(ahead > 0 ? "back" : "forward")}");
+                if (Mathf.Abs(side) > 0.04f) move.Add($"{Mathf.Abs(side) * 100f:F0} cm {(side > 0 ? "left" : "right")}");
+                return $"{count}\nReturn to the green circle on the floor.\n" + (move.Count > 0 ? "Move " + string.Join(", ", move) : "");
+            }
+            case TrialState.Ready: return $"{count}\nHold the white ball on the start ball.";
+            case TrialState.Go: return "Go!  Move through the tube to the blue ball.";
+            default: return "";
+        }
+    }
+
+    private string CalibrationText()
+    {
+        if (preview) return "Calibration.\nPlease follow the experimenter's instructions.";
+        string Mark(bool done) => done ? "done" : "--";
+        string body = $"1 Arm straight: {Mark(proto.ZeroSet)}\n2 Bend fully: {Mark(proto.RomSet)}\n3 Arm forward: {Mark(armLength > 0.2f)}";
+        string kit = !proto.manager.IsConnected ? "Stimulator NOT connected"
+                   : proto.Calibrating ? $"STIMULATION ON   level {proto.CalibrationIntensity}" : "Stimulator connected, no current";
+        return $"Calibration      elbow {proto.Flexion:F0} deg\n\n{body}\n\n{kit}\n" +
+               $"T {proto.tactileLow} / {proto.cueIntensity}    P {proto.minIntensity} / {proto.maxIntensity}";
+    }
+
     private void UpdatePanel(Vector3 head)
     {
         string text;
@@ -652,8 +703,10 @@ public partial class ElbowStudySession : MonoBehaviour
         else switch (CurrentPhase)
         {
             case Phase.Idle: text = link!=null || linkError!=null ? PairingText() : "Welcome. Please wait for the experimenter."; break;
-            case Phase.Calibration: text = "Calibration.\nPlease follow the experimenter's instructions."; break;
-            case Phase.StanceIntro: text = StanceText(CurStance) + "\n\n" + taskInstruction + (practiceTrials > 0 ? "\n\nFirst, some practice." : ""); break;
+            case Phase.Calibration: text = CalibrationText(); break;
+            case Phase.StanceIntro: text = StanceText(CurStance) + "\n\n" + taskInstruction +
+                "\n\nFor each path:\n1  Stand on the green circle on the floor.\n2  Hold the white ball on the start ball until it turns green.\n3  Move through the tube to the blue ball." +
+                (practiceTrials > 0 ? "\n\nFirst, some practice." : ""); break;
             case Phase.Announce:
                 text = (preview || CurCondition == Condition.Baseline
                         ? "There will be no stimulation in this part."
@@ -663,16 +716,19 @@ public partial class ElbowStudySession : MonoBehaviour
             case Phase.DriftCheck: text = "Hold your elbow at about 90 degrees and keep still.\nTell the experimenter how strong it feels, from 0 to 10."; break;
             case Phase.Practice:
             case Phase.Task:
-                text = trialState == TrialState.Home ? "Please return to the green start spot." : "";
+                text = TrialHint(head);
                 break;
-            case Phase.Questionnaire: text = questionnaire.Render(); break;
+            case Phase.Questionnaire: text = ""; break;
             case Phase.Rest: text = $"Rest your arm.\nThe next part starts in {Mathf.CeilToInt(Mathf.Max(0, restUntil - Time.unscaledTime))} s."; break;
             case Phase.StanceBreak: text = "Break.\nThe experimenter will help you take off the headset."; break;
             case Phase.Done: text = "Thank you. The VR part is finished."; break;
             default: text = ""; break;
         }
         panelText.text = text;
-        ((RectTransform)panelCanvas.transform).sizeDelta = new Vector2(1000, CurrentPhase == Phase.Questionnaire ? 700 : 520);
+        bool hint = CurrentPhase == Phase.Practice || CurrentPhase == Phase.Task;
+        var panelRt = (RectTransform)panelCanvas.transform;
+        panelRt.sizeDelta = hint ? new Vector2(900, 190) : new Vector2(1000, CurrentPhase == Phase.Questionnaire ? 700 : 520);
+        panelRt.localPosition = hint ? new Vector3(0f, 0.30f, 1.4f) : new Vector3(0f, 0.12f, 1.4f);
         panelText.fontSize = CurrentPhase == Phase.Questionnaire ? 20 : 30;
         panelText.alignment = CurrentPhase == Phase.Questionnaire ? TextAnchor.UpperLeft : TextAnchor.MiddleCenter;
         panelCanvas.enabled = text.Length > 0;
@@ -784,7 +840,8 @@ public partial class ElbowStudySession : MonoBehaviour
                 "participant,williams_row,stance,stance_order,condition,condition_order,block,trial,practice,probe,width_m,direction," +
                 "completed,mt_s,mean_dev_m,max_dev_m,crossings,time_outside_s,near_mean_dev_m,far_mean_dev_m," +
                 "mean_flexion_deg,max_flexion_deg,min_flexion_deg,time_in_zone_s,zone_entries,max_target_intensity,dose_intensity_s," +
-                "max_step_back_m,max_head_forward_m,head_travel_m,max_shoulder_rise_m,arm_length_m,rom_max_deg,tactile_low,tactile_high,painful_low,painful_high,dry_run");
+                "max_step_back_m,max_head_forward_m,head_travel_m,max_shoulder_rise_m,arm_length_m,rom_max_deg,tactile_low,tactile_high,painful_low,painful_high,dry_run," +
+                "path_length_m,steering_id");
             questLog = Open(stem + "_questionnaire.csv",
                 "participant,stance,condition,block," + string.Join(",", Array.ConvertAll(questionnaire.items, i => i.key)) + ",duration_s");
             eventsLog = Open(stem + "_events.csv", "t_unity_s,event");
@@ -827,14 +884,15 @@ public partial class ElbowStudySession : MonoBehaviour
         float dur = Mathf.Max(runTime, 1e-6f);
         trialsLog.WriteLine(string.Format(Inv,
             "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10:F3},{11},{12},{13:F3},{14:F4},{15:F4},{16},{17:F3},{18:F4},{19:F4}," +
-            "{20:F2},{21:F2},{22:F2},{23:F3},{24},{25},{26:F1},{27:F4},{28:F4},{29:F4},{30:F4},{31:F3},{32:F1},{33},{34},{35},{36},{37}",
+            "{20:F2},{21:F2},{22:F2},{23:F3},{24},{25},{26:F1},{27:F4},{28:F4},{29:F4},{30:F4},{31:F3},{32:F1},{33},{34},{35},{36},{37},{38:F4},{39:F2}",
             ParticipantId, WilliamsRow + 1, StanceName(), stanceIdx + 1, ConditionName(), condIdx + 1, blockNumber, trialIdx,
             t.practice ? 1 : 0, t.probe ? 1 : 0, t.width, t.push ? "push" : "pull", completed ? 1 : 0, mt,
             devSum / dur, devMax, crossings, timeOutside, near, far,
             validTrackingTime > 0 ? flexSum / validTrackingTime : float.NaN, float.IsInfinity(flexMax) ? float.NaN : flexMax, float.IsInfinity(flexMin) ? float.NaN : flexMin,
             timeInZone, zoneEntries, maxTarget, dose,
             maxStepBack, maxForward, headTravel, maxShoulderRise, armLength, proto.romMaxDeg,
-            proto.tactileLow, proto.cueIntensity, proto.minIntensity, proto.maxIntensity, preview ? 1 : 0));
+            proto.tactileLow, proto.cueIntensity, proto.minIntensity, proto.maxIntensity, preview ? 1 : 0,
+            pathLength, t.width > 0 ? pathLength / t.width : float.NaN));
         LogEvent($"trial {trialIdx} end completed={completed} mt={mt:F2}");
     }
 

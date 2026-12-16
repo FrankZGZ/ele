@@ -2,7 +2,7 @@
 import socket, time, datetime, ipaddress
 from pathlib import Path
 # Some networks (aid-lab_IoT_2.5G) drop broadcast, so the probe also goes straight to the known address.
-KNOWN_IPS=('192.168.1.6',)
+KNOWN_IPS=('192.168.1.2',)
 def discover():
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
         s.setsockopt(socket.SOL_SOCKET,socket.SO_BROADCAST,1)

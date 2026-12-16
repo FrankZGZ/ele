@@ -411,6 +411,22 @@ public class QuestProElbowPrototype : MonoBehaviour
     public bool ZeroSet { get; private set; }
     public bool RomSet { get; private set; }
 
+    /// <summary>Preload a stored body calibration (pilot runs).</summary>
+    public void LoadBodyCalibration(float zeroDeg, float romDeg)
+    {
+        zeroOffsetDeg = zeroDeg;
+        romMaxDeg = romDeg;
+        ZeroSet = RomSet = true;
+        LogNote($"loaded stored calibration zero={zeroDeg:F2} rom={romDeg:F1}");
+    }
+
+    /// <summary>Forget zero and ROM so they are measured again.</summary>
+    public void ClearBodyCalibration()
+    {
+        zeroOffsetDeg = romMaxDeg = 0;
+        ZeroSet = RomSet = false;
+    }
+
     public bool SetZeroFromCurrent()
     {
         if (!TrackingValid) { Status = "Zero not set: no valid body joints"; return false; }

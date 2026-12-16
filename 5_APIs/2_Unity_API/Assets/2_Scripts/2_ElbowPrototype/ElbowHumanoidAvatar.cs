@@ -26,6 +26,9 @@ public class ElbowHumanoidAvatar : MonoBehaviour
     public bool hideHead = true;
     [Tooltip("Shrink the avatar's own hand while XR Hands is tracking that hand.")]
     public bool useXrHands = true;
+    [Tooltip("While a controller is tracked, end the forearm at that controller and use the avatar's own hand. " +
+             "Turns the separate XR Hands meshes off, so hand and arm cannot come apart.")]
+    public bool followControllers = true;
     [Tooltip("Fit the avatar's size to the user's arm length (shoulder->wrist).")]
     public bool fitArmLength = true;
     [Tooltip("Pin the avatar's shoulders, elbows and wrists onto the tracked joints (bones stretch slightly) so the arm meets the XR hand.")]
@@ -49,6 +52,7 @@ public class ElbowHumanoidAvatar : MonoBehaviour
     private XRHandSubsystem hands;
     private Renderer[] renderers = new Renderer[0];
     private bool ready, visible = true;
+    private readonly Transform[] xrHandObject = new Transform[2];
 
     private void Start()
     {
@@ -92,6 +96,8 @@ public class ElbowHumanoidAvatar : MonoBehaviour
             r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             if (r is SkinnedMeshRenderer smr) smr.updateWhenOffscreen = true; // bounds follow the posed arms
         }
+        xrHandObject[0] = rig.trackingSpace.Find("XR Hand Left");
+        xrHandObject[1] = rig.trackingSpace.Find("XR Hand Right");
         ready = true;
     }
 
@@ -153,7 +159,7 @@ public class ElbowHumanoidAvatar : MonoBehaviour
             Rotate(upperB[s], lowerB[s].position - upperB[s].position, upperDir);
             if (pinArmJoints) Pin(upperB[s], lowerB[s], pos[el]);
             if (!Has(wr)) continue;
-            Vector3 wristTarget = XrWrist(s, out Vector3 xrWrist) ? xrWrist : pos[wr];
+            Vector3 wristTarget = ControllerWrist(s, out Vector3 held) ? held : XrWrist(s, out Vector3 xrWrist) ? xrWrist : pos[wr];
             Vector3 foreDir = (wristTarget - pos[el]).normalized;
             // Twist the upper arm about its own axis so the elbow bends in the tracked plane
             Vector3 hinge = Vector3.Cross(upperDir, foreDir);
@@ -168,12 +174,38 @@ public class ElbowHumanoidAvatar : MonoBehaviour
 
         // 5. Hands and head
         for (int s = 0; s < 2; s++)
-            handB[s].localScale = useXrHands && XrTracked(s) ? Vector3.one * 0.001f : Vector3.one;
+        {
+            bool held = followControllers && ControllerHeld(s);
+            // Holding a controller: show the controller (see the scene's controller models) and the forearm that
+            // ends at it, not a separate floating hand. Hands only appear when the controller is put down.
+            handB[s].localScale = held || (useXrHands && XrTracked(s)) ? Vector3.one * 0.001f : Vector3.one;
+            if (xrHandObject[s] != null && xrHandObject[s].gameObject.activeSelf == held) xrHandObject[s].gameObject.SetActive(!held);
+        }
         // Shrink from the neck so the neck and collar skin cannot sit in front of the first-person camera
         //    (only when the arms do not hang off the neck: in 3ds Max Biped rigs such as Rocketbox the
         //    clavicles are children of the neck, so shrinking it would shrink the arms too)
         var headRoot = neckB != null && !upperB[0].IsChildOf(neckB) && !upperB[1].IsChildOf(neckB) ? neckB : headB;
         if (headRoot != null) headRoot.localScale = hideHead ? Vector3.one * 0.001f : Vector3.one;
+    }
+
+    /// <summary>Wrist position behind a tracked controller grip.</summary>
+    private bool ControllerWrist(int side, out Vector3 world)
+    {
+        world = default;
+        var controller = side == 0 ? OVRInput.Controller.LTouch : OVRInput.Controller.RTouch;
+        if (!followControllers || !ControllerHeld(side)) return false;
+        var anchor = side == 0 ? rig.leftHandAnchor : rig.rightHandAnchor;
+        world = anchor.TransformPoint(new Vector3(0f, 0f, -0.07f));
+        return true;
+    }
+
+    /// <summary>A controller is tracked and in this hand (not lying on a table while the hand is tracked).</summary>
+    private static bool ControllerHeld(int side)
+    {
+        var controller = side == 0 ? OVRInput.Controller.LTouch : OVRInput.Controller.RTouch;
+        if (!OVRInput.GetControllerPositionTracked(controller)) return false;
+        var state = OVRInput.GetControllerIsInHandState(side == 0 ? OVRInput.Hand.HandLeft : OVRInput.Hand.HandRight);
+        return state != OVRInput.ControllerInHandState.ControllerNotInHand;
     }
 
     private bool Has(int j) => j < pos.Length && ok[j];

@@ -18,6 +18,7 @@ public static class QuestProElbowSetup
     public static void BuildBatch()
     {
         CreateScene();
+        EnsureControllerModels();
         ConfigureAndroid();
         ConfigurePrototypeRendering();
         var session = Object.FindFirstObjectByType<ElbowStudySession>();
@@ -34,6 +35,27 @@ public static class QuestProElbowSetup
         if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
             throw new System.Exception("Quest 3 APK build failed: " + report.summary.result);
         Debug.Log("ELBOW_APK_BUILD_SUCCEEDED " + args[index + 1]);
+    }
+
+    /// <summary>Shows the Touch controller models (Meta's OVRControllerPrefab) while a controller is held.
+    /// Safe to run again.</summary>
+    private static void EnsureControllerModels()
+    {
+        var rig = Object.FindFirstObjectByType<OVRCameraRig>();
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Packages/com.meta.xr.sdk.core/Prefabs/OVRControllerPrefab.prefab");
+        if (rig == null || prefab == null) { Debug.LogWarning("[Elbow] Controller models not added (rig or prefab missing)."); return; }
+        foreach (bool left in new[] { true, false })
+        {
+            Transform anchor = left ? rig.leftControllerInHandAnchor : rig.rightControllerInHandAnchor;
+            string name = left ? "Controller Model Left" : "Controller Model Right";
+            if (anchor == null || anchor.Find(name) != null) continue;
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, anchor);
+            model.name = name;
+            var helper = model.GetComponentInChildren<OVRControllerHelper>(true);
+            if (helper != null) helper.m_controller = left ? OVRInput.Controller.LTouch : OVRInput.Controller.RTouch;
+        }
+        EditorSceneManager.MarkSceneDirty(rig.gameObject.scene);
+        Debug.Log("[Elbow] Controller models ready.");
     }
 
     private static void ConfigurePrototypeRendering()
