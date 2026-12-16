@@ -1,5 +1,7 @@
 # Elbow Steering Study (Quest 3 + eTactileKit)
 
+中文版见 [README.zh-CN.md](README.zh-CN.md)。
+
 A VR study platform that measures how electrotactile discomfort at the elbow changes steering movements. A participant moves a cursor along a 3D tube with the right arm while the eTactileKit board delivers current that depends on elbow flexion. The Unity app runs standalone on a Meta Quest 3. The experimenter drives it from a browser console on a Windows or Mac computer on the same network.
 
 This is a research prototype. It has had no verified output on a human participant. Read [Safety](#safety) before connecting electrodes to anyone.
