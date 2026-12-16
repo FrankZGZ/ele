@@ -17,6 +17,7 @@ public static class QuestProElbowSetup
     // Headless entry point: -buildTarget Android -executeMethod QuestProElbowSetup.BuildBatch -elbowApk <path>
     public static void BuildBatch()
     {
+        SteeringChecks.Run();
         CreateScene();
         EnsureControllerModels();
         ConfigureAndroid();

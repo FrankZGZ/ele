@@ -21,18 +21,18 @@ public class VrQuestionnaire
         public string low, high; // anchors for 0 and 10
     }
 
-    public Item[] items =
+    public readonly Item[] items =
     {
-        new Item { key = "intensity", prompt = "How strong was the stimulation in this part?",
-                   low = "no sensation", high = "strongest I could tolerate" },
-        new Item { key = "pain", prompt = "How painful was the stimulation in this part?",
+        new Item { key = "arm_fatigue_now", prompt = "How tired does your right arm feel right now?",
+                   low = "not at all tired", high = "extremely tired" },
+        new Item { key = "sensation_strength_avg", prompt = "On average, how strong was the sensation from the device during the paths in this block?",
+                   low = "no sensation", high = "extremely strong" },
+        new Item { key = "unpleasantness_avg", prompt = "On average, how unpleasant was that sensation during the paths in this block?",
+                   low = "not at all unpleasant", high = "extremely unpleasant" },
+        new Item { key = "pain_peak", prompt = "At its strongest, how painful was that sensation during the paths in this block?",
                    low = "no pain", high = "worst pain imaginable" },
-        new Item { key = "unpleasantness", prompt = "How unpleasant was it?",
-                   low = "not at all unpleasant", high = "most unpleasant I could tolerate" },
-        new Item { key = "fear", prompt = "How worried were you that moving your arm would trigger stimulation?",
+        new Item { key = "movement_worry", prompt = "During the paths in this block, how worried were you that moving your arm might feel uncomfortable?",
                    low = "not at all worried", high = "extremely worried" },
-        new Item { key = "fatigue", prompt = "How tired is your arm? (Borg CR10)",
-                   low = "nothing at all", high = "extremely strong (almost maximal)" },
     };
 
     public int[] Values { get; private set; }
@@ -54,10 +54,12 @@ public class VrQuestionnaire
     private bool pinching;
     private float readyAt;
 
-    public void Begin()
+    public void Begin(bool fatigueOnly, bool rightArm)
     {
-        Values = new int[items.Length];
-        Touched = new bool[items.Length];
+        items[0].prompt = rightArm ? "How tired does your right arm feel right now?"
+                                   : "How tired does your left arm feel right now?";
+        Values = new int[fatigueOnly ? 1 : items.Length];
+        Touched = new bool[Values.Length];
         Current = 0;
         Done = false;
         StartedAt = Time.unscaledTime;
@@ -127,15 +129,16 @@ public class VrQuestionnaire
             if (hover == BackButton) Current--;
             else if (hover == NextButton)
             {
-                if (Current < items.Length - 1) Current++;
+                if (Current < Values.Length - 1) Current++;
                 else Done = true;
             }
             else { Values[Current] = hover; Touched[Current] = true; }
         }
 
-        question.text = $"{Current + 1} / {items.Length}\n{items[Current].prompt}";
+        string note = Current >= 1 && Current <= 3 ? "    Paths only. If you felt nothing, select 0." : "";
+        question.text = $"{Current + 1} / {Values.Length}{note}\n{items[Current].prompt}";
         anchors.text = $"0 = {items[Current].low}          10 = {items[Current].high}";
-        nextLabel.text = Current == items.Length - 1 ? "Finish" : "Next";
+        nextLabel.text = Current == Values.Length - 1 ? "Finish" : "Next";
         for (int i = 0; i < buttons.Count; i++)
         {
             bool off = (i == BackButton && Current == 0) || (i == NextButton && !Touched[Current]);
@@ -182,7 +185,7 @@ public class VrQuestionnaire
         root.localScale = Vector3.one * 0.001f;
 
         Box(root, "Background", Vector2.zero, root.sizeDelta, new Color(0f, 0f, 0f, 0.8f));
-        question = Label(root, new Vector2(0, 160), new Vector2(960, 150), 34);
+        question = Label(root, new Vector2(0, 160), new Vector2(980, 164), 29);
         anchors = Label(root, new Vector2(0, -50), new Vector2(960, 40), 22);
         buttons.Clear();
         for (int v = 0; v <= 10; v++)

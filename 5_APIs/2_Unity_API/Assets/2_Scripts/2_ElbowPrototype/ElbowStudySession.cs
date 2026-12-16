@@ -6,19 +6,18 @@ using System.Text;
 using UnityEngine;
 using UnityEngine.UI;
 using UnityEngine.XR;
+using Trial = SteeringProtocol.Trial;
 
 /// <summary>
-/// Two stances, three feedback conditions, two widths and push/pull paths.
-/// Both active conditions end with suppressed-output probe trials.
-/// The experimenter drives it from the PC panel (Quest Link / Editor Play mode). The participant sees
-/// only instructions, the tube and the cursor; nothing shows when or why stimulation happens.
+/// Within-participant study of posture and movement-contingent elbow feedback.
+/// Six blocks with three clearances, both directions and two repetitions per cell.
 /// </summary>
 [DefaultExecutionOrder(200)] // after QuestProElbowPrototype (100) has read the body this frame
 public partial class ElbowStudySession : MonoBehaviour
 {
-    public enum Condition { Baseline, Tactile, Painful }
+    public enum Condition { Baseline, Tactile, Discomfort }
     public enum Stance { Wall, Free }
-    public enum Phase { Idle, Calibration, StanceIntro, Practice, Announce, WarmUp, DriftCheck, Task, Questionnaire, Rest, StanceBreak, Done }
+    public enum Phase { Idle, Calibration, PreFatigue, StanceIntro, Practice, Announce, WarmUp, DriftCheck, Task, Questionnaire, Rest, StanceBreak, Done }
     private enum TrialState { Home, Ready, Go, Running, Feedback }
 
     [Header("References")]
@@ -40,25 +39,16 @@ public partial class ElbowStudySession : MonoBehaviour
     private bool preview;
 
     [Header("Steering task")]
-    public float[] widths = { 0.03f, 0.045f, 0.06f, 0.09f };
-    [Min(1)] public int repsPerCell = 1;          // 4 widths x 2 directions x 1 = 8 paths per block
-    [Min(0)] public int probeTrials = 2;          // extra unannounced no-stimulation paths (Tactile, Painful)
-    [Min(0)] public int practiceTrials = 4;
-    [Tooltip("Path depth range as fractions of arm length L, measured forward from the shoulder.")]
-    [Range(0.2f, 1.2f)] public float nearDepth = 0.5f, farDepth = 0.95f;
-    [Tooltip("Side-to-side swing of the S-curve (m).")]
-    public float lateralAmplitude = 0.08f;
-    public float cycles = 1.5f;
     [Tooltip("Path height below the shoulder (m).")]
     public float heightBelowShoulder = 0.10f;
     [Tooltip("Cursor offset from the controller anchor, in the controller's local space (m).")]
     public Vector3 cursorOffset = new Vector3(0f, 0f, 0.05f);
-    [Tooltip("Before each path the head must be within this distance of the block's start spot (m, horizontal).")]
+    [Tooltip("Before each path the head must be within this distance of the stance start spot (m, horizontal).")]
     public float homeRadius = 0.15f;
     public float startHoldSeconds = 0.3f;
     public float trialTimeoutSeconds = 30f;
-    public string taskInstruction = "Move the white ball through the tube, from the start ball to the blue ball,\n" +
-                                    "as quickly and as accurately as you can.";
+    private const string taskInstruction = "Keep the entire white ball inside the tube.\n" +
+                                          "Move as quickly and as accurately as you can.";
 
     [Header("Block timing")]
     public int warmUpReps = 4;
@@ -69,18 +59,18 @@ public partial class ElbowStudySession : MonoBehaviour
     [Tooltip("Arm length L (m): shoulder to cursor with the arm held straight forward.")]
     public float armLength = 0f;
 
-    [Header("Questionnaire")]
-    public VrQuestionnaire questionnaire = new VrQuestionnaire();
+    private readonly VrQuestionnaire questionnaire = new VrQuestionnaire();
+    private static bool IsSurvey(Phase p) => p == Phase.Questionnaire || p == Phase.PreFatigue;
 
     // Six permutations balance position and first-order carryover within each stance.
     private static readonly Condition[][] Williams =
     {
-        new[] { Condition.Baseline, Condition.Tactile, Condition.Painful },
-        new[] { Condition.Baseline, Condition.Painful, Condition.Tactile },
-        new[] { Condition.Tactile, Condition.Baseline, Condition.Painful },
-        new[] { Condition.Tactile, Condition.Painful, Condition.Baseline },
-        new[] { Condition.Painful, Condition.Baseline, Condition.Tactile },
-        new[] { Condition.Painful, Condition.Tactile, Condition.Baseline },
+        new[] { Condition.Baseline, Condition.Tactile, Condition.Discomfort },
+        new[] { Condition.Baseline, Condition.Discomfort, Condition.Tactile },
+        new[] { Condition.Tactile, Condition.Baseline, Condition.Discomfort },
+        new[] { Condition.Tactile, Condition.Discomfort, Condition.Baseline },
+        new[] { Condition.Discomfort, Condition.Baseline, Condition.Tactile },
+        new[] { Condition.Discomfort, Condition.Tactile, Condition.Baseline },
     };
 
     public Phase CurrentPhase { get; private set; } = Phase.Idle;
@@ -94,28 +84,31 @@ public partial class ElbowStudySession : MonoBehaviour
     private Stance CurStance => stanceOrder[stanceIdx];
     private Condition CurCondition => order[condIdx];
 
-    private struct Trial { public float width; public bool push; public bool probe; public bool practice; }
-    private readonly List<Trial> trials = new List<Trial>();
+    private List<Trial> trials = new List<Trial>();
     private int trialIdx;
     private TrialState trialState;
-    private float stateTime, holdTime;
-    private int trialSegment;
+    private float stateTime;
+    private double heldSince;
+    private int attempt;
+    private double frameTime, previousTime, entryTime, endTime;
+    private Vector3 previousCursor, previousHead;
+    private float lastMt, timedDelta, shoulderTime, maxShoulderBack;
+    private bool exitInside, shoulderAnchorValid;
     private bool inTunnel;
     private bool paused;
     private bool manualStart = true;   // the experimenter releases each path with Space
     private bool goRequested;
-    private float phaseStart, restUntil;
+    private float restUntil;
     private string panelMessage = "";
 
-    // Block anchor (world-fixed for the whole block)
+    // Stance anchor (world-fixed from practice through all three blocks)
     private Vector3 anchorHead, anchorShoulder, anchorFwd, anchorRight;
 
     // Per-trial metrics
-    private float mt, devSum, devMax, timeOutside, nearDevSum, nearTime, farDevSum, farTime;
-    private float flexSum, flexMax, flexMin, timeInZone, dose, headTravel, maxStepBack, maxForward, maxShoulderRise, runTime;
+    private float devSum, devMax, timeOutside, nearDevSum, nearTime, farDevSum, farTime;
+    private float flexSum, flexMax, flexMin, timeInZone, dose, headTravel, maxHeadBack, maxForward, maxShoulderRise, runTime;
     private int crossings, zoneEntries, maxTarget;
     private bool prevInZone;
-    private Vector3 prevHead;
 
     // Visuals
     private SteeringTrack track;
@@ -165,7 +158,7 @@ public partial class ElbowStudySession : MonoBehaviour
         track = go.AddComponent<SteeringTrack>();
         track.Init(tubeMaterial != null ? tubeMaterial : MakeMaterial(new Color(0.55f, 0.8f, 1f, 0.28f), true),
                    MakeMaterial(Color.white, false));
-        cursor = MakePrimitive(PrimitiveType.Sphere, "Cursor", Vector3.one * 0.016f, Color.white, out cursorRenderer);
+        cursor = MakePrimitive(PrimitiveType.Sphere, "Cursor", Vector3.one * SteeringProtocol.CursorDiameter, Color.white, out cursorRenderer);
         homeMarker = MakePrimitive(PrimitiveType.Cylinder, "Start spot", new Vector3(homeRadius * 2f, 0.003f, homeRadius * 2f),
                                    new Color(0.2f, 0.9f, 0.4f), out homeRenderer);
         cursor.gameObject.SetActive(false);
@@ -202,8 +195,10 @@ public partial class ElbowStudySession : MonoBehaviour
         bool cursorShown = CurrentPhase == Phase.Practice || CurrentPhase == Phase.Task || CurrentPhase == Phase.Calibration;
         cursor.gameObject.SetActive(cursorShown);
         cursor.position = cursorPos;
+        frameTime = Time.realtimeSinceStartupAsDouble;
         UpdateMac(cursorPos,head);
 
+        timedDelta = 0;
         float dev = float.NaN, progress = float.NaN;
         Phase framePhase = CurrentPhase; // so the Return that submits the questionnaire does not also skip the rest
         if (!paused)
@@ -215,9 +210,10 @@ public partial class ElbowStudySession : MonoBehaviour
                     if (CurrentPhase == Phase.Task && !CheckOutput()) break;
                     StepTrial(head, cursorPos, out dev, out progress);
                     break;
+                case Phase.PreFatigue:
                 case Phase.Questionnaire:
                     questionnaire.Tick(rig.centerEyeAnchor, rig.leftHandAnchor, rig.rightHandAnchor, stimulatedArm == QuestProElbowPrototype.TrackedArm.Right);
-                    if (questionnaire.Done) { WriteQuestionnaire(); SetPhase(Phase.Rest); }
+                    if (questionnaire.Done) SubmitSurvey();
                     break;
                 case Phase.Rest:
                     if (Time.unscaledTime >= restUntil) AdvanceAfterRest();
@@ -225,22 +221,27 @@ public partial class ElbowStudySession : MonoBehaviour
             }
         }
 #if UNITY_EDITOR || UNITY_STANDALONE
-        if (Input.GetKeyDown(KeyCode.Return) && framePhase != Phase.Questionnaire && CurrentPhase == framePhase)
+        if (Input.GetKeyDown(KeyCode.Return) && !IsSurvey(framePhase) && CurrentPhase == framePhase)
         { if (paused) Resume(); else Continue(); }
         if (!preview && !paused && Input.GetKeyDown(KeyCode.F)) ReferencePulse();
         if (Input.GetKeyDown(KeyCode.L)) SetArmLength(cursorPos);
 #endif
-        questionnaire.SetVisible(CurrentPhase == Phase.Questionnaire && !paused);
+        questionnaire.SetVisible(IsSurvey(CurrentPhase) && !paused);
         UpdatePanel(head);
         WriteFrame(head, cursorPos, dev, progress);
     }
 
+    private void SubmitSurvey()
+    {
+        WriteQuestionnaire();
+        if (CurrentPhase == Phase.PreFatigue) SetPhase(Phase.StanceIntro);
+        else SetPhase(blockNumber == 6 ? Phase.Done : Phase.Rest);
+    }
+
     private bool CheckOutput()
     {
-        if (preview || CurCondition == Condition.Baseline || proto.SuppressOutput ||
-            trialState == TrialState.Home || trialState == TrialState.Feedback) return true;
-        if (trialState == TrialState.Ready && !proto.Armed) proto.Arm();
-        if (proto.Armed && proto.TrackingValid && proto.manager.IsConnected) return true;
+        if (preview || trialState != TrialState.Running) return true;
+        if (proto.TrackingValid && (CurCondition == Condition.Baseline || (proto.Armed && proto.manager.IsConnected))) return true;
         proto.Disarm();
         OnStopPressed();
         panelMessage = "Output unavailable. Check tracking and connection before Resume.";
@@ -272,7 +273,8 @@ public partial class ElbowStudySession : MonoBehaviour
         LogEvent("resumed");
         if (CurrentPhase == Phase.Practice || CurrentPhase == Phase.Task)
         {
-            LogEvent($"trial {trialIdx} restarted after stop");
+            if (trialState == TrialState.Feedback) { trialIdx++; attempt = 0; }
+            else LogEvent($"trial {trialIdx} attempt {attempt} interrupted, restarting");
             BeginTrial(); // the interrupted path is run again from the start spot
         }
     }
@@ -283,7 +285,6 @@ public partial class ElbowStudySession : MonoBehaviour
     private void SetPhase(Phase p)
     {
         CurrentPhase = p;
-        phaseStart = Time.unscaledTime;
         panelMessage = "";
         track.Show(false);
         homeMarker.gameObject.SetActive(false);
@@ -304,8 +305,9 @@ public partial class ElbowStudySession : MonoBehaviour
             case Phase.Task:
                 StartTrials(false);
                 break;
+            case Phase.PreFatigue:
             case Phase.Questionnaire:
-                questionnaire.Begin();
+                questionnaire.Begin(p == Phase.PreFatigue, stimulatedArm == QuestProElbowPrototype.TrackedArm.Right);
                 break;
             case Phase.Rest:
                 restUntil = Time.unscaledTime + restSeconds;
@@ -322,7 +324,7 @@ public partial class ElbowStudySession : MonoBehaviour
         {
             case Condition.Baseline: proto.Configure(QuestProElbowPrototype.StimMode.Off, sharedOnset, sharedPlateau); break;
             case Condition.Tactile:  proto.Configure(QuestProElbowPrototype.StimMode.Cue, sharedOnset, sharedPlateau); break;
-            case Condition.Painful:   proto.Configure(QuestProElbowPrototype.StimMode.Graded, sharedOnset, sharedPlateau); break;
+            case Condition.Discomfort: proto.Configure(QuestProElbowPrototype.StimMode.Graded, sharedOnset, sharedPlateau); break;
         }
     }
 
@@ -340,9 +342,12 @@ public partial class ElbowStudySession : MonoBehaviour
                 LogEvent($"calibration done zero={proto.zeroOffsetDeg:F2} rom={proto.romMaxDeg:F1} L={armLength:F3} " +
                          $"tLow={proto.tactileLow} tHigh={proto.cueIntensity} min={proto.minIntensity} max={proto.maxIntensity}");
                 stanceIdx = 0;
-                SetPhase(Phase.StanceIntro);
+                SetPhase(Phase.PreFatigue);
                 break;
-            case Phase.StanceIntro: SetPhase(practiceTrials > 0 ? Phase.Practice : Phase.Announce); break;
+            case Phase.StanceIntro:
+                if (!preview && !proto.ShoulderValid) { panelMessage = "Check shoulder tracking before practice."; return; }
+                SetPhase(Phase.Practice);
+                break;
             case Phase.Announce: SetPhase(Phase.WarmUp); break;
             case Phase.WarmUp: SetPhase(preview || CurCondition == Condition.Baseline ? Phase.Task : Phase.DriftCheck); break;
             case Phase.DriftCheck:
@@ -365,20 +370,19 @@ public partial class ElbowStudySession : MonoBehaviour
     private string MissingCalibration()
     {
         var m = new List<string>();
-        if (widths == null || widths.Length < 2 || Array.Exists(widths, w => !(w > 0)) || repsPerCell < 1) m.Add("check widths and repetitions");
+        if (participantNumber < 1) m.Add("participant number");
+        if (preview && armLength <= 0.2f) armLength = 0.65f;
+        if (!(SteeringProtocol.FarDepth(armLength, heightBelowShoulder) > SteeringProtocol.Length + SteeringProtocol.StagingOffset))
+            m.Add("check measured reach for a 25 cm path");
         if (sharedOnset < 0 || sharedPlateau < sharedOnset + 1) m.Add("invalid angle range");
-        if (preview)
-        {
-            if (armLength <= 0.2f) armLength = 0.65f;
-            return string.Join(", ", m);
-        }
+        if (preview) return string.Join(", ", m);
         if (!proto.ZeroSet) m.Add("elbow zero");
         if (!proto.RomSet) m.Add("ROM max");
-        else if (participantNumber != 0 && proto.romMaxDeg <= 110f) m.Add($"ROM {proto.romMaxDeg:F0} deg is not above 110 (screening)");
+        else if (proto.romMaxDeg <= 110f) m.Add($"ROM {proto.romMaxDeg:F0} deg is not above 110 (screening)");
         if (armLength <= 0.2f) m.Add("arm length L");
         if (!proto.LevelsValid(QuestProElbowPrototype.StimMode.Cue)) m.Add("T low / T high");
         if (!proto.LevelsValid(QuestProElbowPrototype.StimMode.Graded)) m.Add("I_min / I_max");
-        if (proto.cueIntensity >= proto.minIntensity) m.Add("T high must be below P low");
+        if (proto.cueIntensity >= proto.minIntensity) m.Add("T high must be below D low");
         if (proto.Calibrating) m.Add("end current calibration first");
         return string.Join(", ", m);
     }
@@ -415,7 +419,13 @@ public partial class ElbowStudySession : MonoBehaviour
     //--------------------------------------------------------------------------------------//
     private void StartTrials(bool practice)
     {
-        try { BuildTrials(practice); AnchorTrials(); }
+        try
+        {
+            trials = SteeringProtocol.Schedule(participantNumber, stanceIdx, blockNumber, practice);
+            if (practice) AnchorStance();
+            trialIdx = attempt = 0;
+            BeginTrial();
+        }
         catch (Exception e)
         {
             Debug.LogError("[Study] Could not start the paths: " + e);
@@ -425,80 +435,23 @@ public partial class ElbowStudySession : MonoBehaviour
         }
     }
 
-    private void BuildTrials(bool practice)
+    private void AnchorStance()
     {
-        var rng = new System.Random(participantNumber * 1000 + (practice ? 900 + stanceIdx : blockNumber));
-        trials.Clear();
-        var cells = new List<Trial>();
-        foreach (float w in widths)
-            foreach (bool push in new[] { true, false })
-                cells.Add(new Trial { width = w, push = push, practice = practice });
-        if (practice)
-        {
-            for (int i = 0; i < practiceTrials; i++) trials.Add(cells[(i * 3) % cells.Count]); // spread over the widths
-            Shuffle(trials, rng);
-        }
-        else
-        {
-            for (int r = 0; r < repsPerCell; r++) trials.AddRange(cells);
-            Shuffle(trials, rng);
-            if (CurCondition == Condition.Tactile || CurCondition == Condition.Painful)
-            {
-                int half = trials.Count / 2;
-                for (int i = 0; i < probeTrials; i++)
-                {
-                    int offset = Mathf.Max(0, participantNumber - 1) + stanceIdx; // participant 0 (pilot) behaves like 1
-                    int widthIndex = (i + offset) % widths.Length;
-                    if (widthIndex < 0) widthIndex += widths.Length;
-                    var t = cells[2 * widthIndex + ((i + offset / 2) % 2)];
-                    t.probe = true;
-                    // Insert probes randomly in the second half (after initial exposure) to avoid fixed-end fatigue/order confounds.
-                    int insertAt = rng.Next(half, trials.Count + 1);
-                    trials.Insert(insertAt, t);
-                }
-            }
-        }
-    }
-
-    private void AnchorTrials()
-    {
-        // Anchor the block at the participant's current position: the path stays world-fixed for the whole
-        // block, so stepping back during a path moves the participant away from it.
+        // Re-anchoring after an active block could absorb a change in posture.
         anchorHead = rig.centerEyeAnchor.position;
         Vector3 f = rig.centerEyeAnchor.forward; f.y = 0;
         anchorFwd = f.sqrMagnitude > 1e-4f ? f.normalized : Vector3.forward;
         anchorRight = Vector3.Cross(Vector3.up, anchorFwd);
         float side = stimulatedArm == QuestProElbowPrototype.TrackedArm.Right ? 1f : -1f;
-        anchorShoulder = proto.ShoulderValid ? proto.ShoulderPosition
+        shoulderAnchorValid = proto.ShoulderValid;
+        anchorShoulder = shoulderAnchorValid ? proto.ShoulderPosition
                        : anchorHead + Vector3.down * 0.25f + anchorRight * (0.18f * side);
-        LogEvent($"block anchor head={V(anchorHead)} shoulder={V(anchorShoulder)} fwd={V(anchorFwd)} shoulder_tracked={proto.ShoulderValid}");
+        LogEvent($"stance anchor head={V(anchorHead)} shoulder={V(anchorShoulder)} fwd={V(anchorFwd)} shoulder_tracked={proto.ShoulderValid}");
         // With an eye-level tracking origin the head sits near y = 0 (not 1.6 m above it), so the floor is below it.
         float originY = rig.trackingSpace.position.y;
         float floorY = anchorHead.y - originY < 0.9f ? anchorHead.y - 1.6f : originY;
         homeMarker.position = new Vector3(anchorHead.x, floorY + 0.002f, anchorHead.z);
         LogEvent($"floor y={floorY:F2} (head y={anchorHead.y:F2}, origin y={originY:F2})");
-        trialIdx = 0;
-        BeginTrial();
-    }
-
-    private static void Shuffle<T>(List<T> list, System.Random rng)
-    {
-        for (int i = list.Count - 1; i > 0; i--) { int j = rng.Next(i + 1); (list[i], list[j]) = (list[j], list[i]); }
-    }
-
-    private Vector3[] MakePath(float L, bool push)
-    {
-        const int n = 120;
-        var pts = new Vector3[n];
-        for (int i = 0; i < n; i++)
-        {
-            float s = i / (float)(n - 1);
-            float depth = Mathf.Lerp(nearDepth, farDepth, s) * L;
-            float lateral = lateralAmplitude * Mathf.Sin(2f * Mathf.PI * cycles * s);
-            pts[i] = anchorShoulder + anchorFwd * depth + anchorRight * lateral + Vector3.down * heightBelowShoulder;
-        }
-        if (!push) Array.Reverse(pts); // same geometry, run from far to near
-        return pts;
     }
 
     private void BeginTrial()
@@ -513,30 +466,31 @@ public partial class ElbowStudySession : MonoBehaviour
             return;
         }
         Trial t = trials[trialIdx];
-        if (t.probe) proto.Disarm();
-        proto.SuppressOutput = t.probe;
-        track.Build(MakePath(armLength > 0.2f ? armLength : 0.65f, t.push), t.width);
+        proto.Disarm();
+        attempt++;
+        track.Build(SteeringProtocol.Path(anchorShoulder, anchorFwd, armLength, heightBelowShoulder, t.push), t.width);
         pathLength = track.Length;
         trialState = TrialState.Home;
+        track.Show(false);
         goRequested = false;
         stateTime = Time.unscaledTime;
-        holdTime = 0;
-        trialSegment = 0;
+        heldSince = double.NaN;
         ResetMetrics();
-        LogEvent($"trial {trialIdx} begin width={t.width:F3} dir={(t.push ? "push" : "pull")} probe={t.probe} practice={t.practice}");
+        LogEvent($"trial {trialIdx} begin width={t.width:F3} dir={(t.push ? "push" : "pull")} attempt={attempt} practice={t.practice}");
     }
 
     private float pathLength;
     private float validTrackingTime;
     private void ResetMetrics()
     {
-        mt = devSum = devMax = timeOutside = nearDevSum = nearTime = farDevSum = farTime = 0;
+        devSum = devMax = timeOutside = nearDevSum = nearTime = farDevSum = farTime = 0;
         validTrackingTime = 0;
-        flexSum = timeInZone = dose = headTravel = maxStepBack = maxForward = maxShoulderRise = runTime = 0;
+        flexSum = timeInZone = dose = headTravel = maxHeadBack = maxForward = maxShoulderRise = runTime = 0;
         flexMax = float.NegativeInfinity; flexMin = float.PositiveInfinity;
         crossings = zoneEntries = maxTarget = 0;
         prevInZone = false; inTunnel = true;
-        prevHead = rig.centerEyeAnchor.position;
+        shoulderTime = maxShoulderBack = 0;
+        exitInside = false;
     }
 
     private void StepTrial(Vector3 head, Vector3 cursorPos, out float dev, out float progress)
@@ -544,48 +498,76 @@ public partial class ElbowStudySession : MonoBehaviour
         dev = float.NaN; progress = float.NaN;
         if (trials.Count == 0 || trialIdx >= trials.Count) return;
         Trial t = trials[trialIdx];
-        float dt = Time.unscaledDeltaTime;
-        Vector3 rel = head - anchorHead;
-        float horiz = new Vector2(rel.x, rel.z).magnitude;
-
+        var axis = track.Axis;
         switch (trialState)
         {
             case TrialState.Home:
                 homeMarker.gameObject.SetActive(true);
                 track.Show(false);
-                if (goRequested) { goRequested = false; trialState = TrialState.Ready; holdTime = 0; LogEvent($"trial {trialIdx} released by experimenter"); }
-                else if (!manualStart && horiz <= homeRadius) { trialState = TrialState.Ready; holdTime = 0; }
+                Vector3 rel = head - anchorHead;
+                if ((goRequested || !manualStart) && new Vector2(rel.x, rel.z).magnitude <= homeRadius)
+                {
+                    goRequested = false;
+                    trialState = TrialState.Ready;
+                    heldSince = double.NaN;
+                    LogEvent($"trial {trialIdx} released");
+                }
                 break;
             case TrialState.Ready:
-            case TrialState.Go:
-                homeMarker.gameObject.SetActive(true);
                 track.Show(true);
-                bool inStart = Vector3.Distance(cursorPos, track.StartPoint) <= track.BallRadius;
-                if (trialState == TrialState.Ready)
+                bool staged = Vector3.Distance(cursorPos, track.StagingPoint) <= SteeringProtocol.MarkerRadius;
+                if (!staged) heldSince = double.NaN;
+                else if (double.IsNaN(heldSince)) heldSince = frameTime;
+                Color marker = staged ? new Color(1f, 0.85f, 0.2f) : Color.white;
+                if (staged && frameTime - heldSince >= startHoldSeconds)
                 {
-                    holdTime = inStart ? holdTime + dt : 0;
-                    track.SetBallColors(inStart ? new Color(1f, 0.85f, 0.2f) : Color.white, new Color(0.3f, 0.5f, 1f));
-                    if (holdTime >= startHoldSeconds) { trialState = TrialState.Go; LogEvent($"trial {trialIdx} go"); }
+                    trialState = TrialState.Go;
+                    marker = new Color(0.2f, 0.9f, 0.3f);
+                    LogEvent($"trial {trialIdx} go");
                 }
-                else
-                {
-                    track.SetBallColors(new Color(0.2f, 0.9f, 0.3f), new Color(0.3f, 0.5f, 1f));
-                    if (!inStart) { trialState = TrialState.Running; stateTime = Time.unscaledTime; prevHead = head; }
-                }
+                track.SetBallColors(marker, new Color(0.3f, 0.5f, 1f));
                 break;
+            case TrialState.Go:
             case TrialState.Running:
-                homeMarker.gameObject.SetActive(false);
-                runTime += dt;
-                dev = track.Project(cursorPos, trialSegment, 2, 12, out int seg, out progress);
-                trialSegment = Mathf.Max(trialSegment, seg); // progress only moves forward
-                bool nowIn = dev <= t.width * 0.5f;
+                if (frameTime <= previousTime) return;
+                if (trialState == TrialState.Go)
+                {
+                    if (!axis.Crossing(previousCursor, cursorPos, 0, out float enter)) break;
+                    if (axis.Radial(Vector3.Lerp(previousCursor, cursorPos, enter)) > t.width * 0.5f)
+                    {
+                        trialState = TrialState.Ready;
+                        heldSince = double.NaN;
+                        LogEvent($"trial {trialIdx} missed entry, return to staging marker");
+                        break;
+                    }
+                    entryTime = previousTime + (frameTime - previousTime) * enter;
+                    trialState = TrialState.Running;
+                    homeMarker.gameObject.SetActive(false);
+                    track.HideStart();
+                    LogEvent($"trial {trialIdx} attempt {attempt} entry_s={entryTime:F6}");
+                    if (!preview && CurCondition != Condition.Baseline) proto.Arm();
+                    if (!CheckOutput()) return;
+                }
+
+                // Clip both ends of the sampled interval, including a complete path in one frame.
+                bool crossed = axis.Crossing(previousCursor, cursorPos, SteeringProtocol.Length, out float exit);
+                var interval = new SteeringProtocol.Interval(previousTime, frameTime, entryTime, trialTimeoutSeconds, crossed, exit);
+                endTime = interval.end;
+                float dt = timedDelta = (float)(endTime - interval.start);
+                Vector3 p = Vector3.Lerp(previousCursor, cursorPos, interval.last);
+                Vector3 h = Vector3.Lerp(previousHead, head, interval.last);
+                runTime = (float)(endTime - entryTime);
+                dev = axis.Radial(p);
+                progress = Mathf.Clamp01(axis.Depth(p) / SteeringProtocol.Length);
+                bool nowIn = axis.Depth(p) >= -1e-6f && dev <= t.width * 0.5f;
                 if (inTunnel && !nowIn) crossings++;
                 inTunnel = nowIn;
                 if (!nowIn) timeOutside += dt;
                 devSum += dev * dt;
                 devMax = Mathf.Max(devMax, dev);
                 float depthFrac = t.push ? progress : 1f - progress;
-                if (depthFrac < 0.5f) { nearDevSum += dev * dt; nearTime += dt; } else { farDevSum += dev * dt; farTime += dt; }
+                if (depthFrac < 0.5f) { nearDevSum += dev * dt; nearTime += dt; }
+                else { farDevSum += dev * dt; farTime += dt; }
                 if (proto.TrackingValid)
                 {
                     validTrackingTime += dt;
@@ -597,34 +579,39 @@ public partial class ElbowStudySession : MonoBehaviour
                 prevInZone = proto.InZone;
                 maxTarget = Mathf.Max(maxTarget, proto.TargetIntensity);
                 dose += proto.OutputIntensity * dt;
-                Vector3 step = head - prevHead; step.y = 0;
+                Vector3 step = h - Vector3.Lerp(previousHead, head, interval.first);
+                step.y = 0;
                 headTravel += step.magnitude;
-                prevHead = head;
-                float fwd = Vector3.Dot(rel, anchorFwd);
-                maxStepBack = Mathf.Max(maxStepBack, -fwd);
+                float fwd = Vector3.Dot(h - anchorHead, anchorFwd);
+                maxHeadBack = Mathf.Max(maxHeadBack, -fwd);
                 maxForward = Mathf.Max(maxForward, fwd);
-                if (proto.ShoulderValid) maxShoulderRise = Mathf.Max(maxShoulderRise, proto.ShoulderPosition.y - anchorShoulder.y);
-                cursorRenderer.enabled = true;
+                if (shoulderAnchorValid && proto.ShoulderValid)
+                {
+                    shoulderTime += dt;
+                    Vector3 offset = proto.ShoulderPosition - anchorShoulder;
+                    maxShoulderRise = Mathf.Max(maxShoulderRise, offset.y);
+                    maxShoulderBack = Mathf.Max(maxShoulderBack, -Vector3.Dot(offset, anchorFwd));
+                }
                 SteeringTrack.SetColor(cursorRenderer, nowIn ? new Color(0.3f, 1f, 0.4f) : new Color(1f, 0.3f, 0.3f));
-                bool atEnd = trialSegment >= track.SegmentCount - 2 && Vector3.Distance(cursorPos, track.EndPoint) <= track.BallRadius;
-                bool timeout = runTime >= trialTimeoutSeconds;
-                if (atEnd || timeout) FinishTrial(t, !timeout);
+                if (interval.completed || interval.timedOut)
+                {
+                    exitInside = interval.completed && nowIn;
+                    proto.Disarm();
+                    lastMt = runTime;
+                    WriteTrial(t, interval.completed);
+                    trialState = TrialState.Feedback;
+                    stateTime = Time.unscaledTime;
+                    track.Show(false);
+                }
                 break;
             case TrialState.Feedback:
-                if (Time.unscaledTime - stateTime >= 0.6f) { trialIdx++; BeginTrial(); }
+                if (Time.unscaledTime - stateTime >= 0.6f) { trialIdx++; attempt = 0; BeginTrial(); }
                 break;
         }
+        previousCursor = cursorPos;
+        previousTime = frameTime;
+        previousHead = head;
         if (trialState != TrialState.Running) SteeringTrack.SetColor(cursorRenderer, Color.white);
-    }
-
-    private void FinishTrial(Trial t, bool completed)
-    {
-        proto.Disarm();
-        mt = runTime;
-        WriteTrial(t, completed);
-        trialState = TrialState.Feedback;
-        stateTime = Time.unscaledTime;
-        track.Show(false);
     }
 
     //--------------------------------------------------------------------------------------//
@@ -675,7 +662,7 @@ public partial class ElbowStudySession : MonoBehaviour
         {
             case TrialState.Home:
             {
-                if (manualStart) return $"{count}\nGet ready.\nThe experimenter will start this path.";
+                if (manualStart && !goRequested) return $"{count}\nGet ready.\nThe experimenter will start this path.";
                 Vector3 rel = head - anchorHead;
                 float ahead = Vector3.Dot(rel, anchorFwd), side = Vector3.Dot(rel, anchorRight);
                 var move = new List<string>();
@@ -683,8 +670,8 @@ public partial class ElbowStudySession : MonoBehaviour
                 if (Mathf.Abs(side) > 0.04f) move.Add($"{Mathf.Abs(side) * 100f:F0} cm {(side > 0 ? "left" : "right")}");
                 return $"{count}\nReturn to the green circle on the floor.\n" + (move.Count > 0 ? "Move " + string.Join(", ", move) : "");
             }
-            case TrialState.Ready: return $"{count}\nHold the white ball on the start ball.";
-            case TrialState.Go: return "Go!  Move through the tube to the blue ball.";
+            case TrialState.Ready: return $"{count}\nHold the white ball on the start marker until green.";
+            case TrialState.Go: return "Go!  Keep the whole ball inside. Pass the blue marker.";
             default: return "";
         }
     }
@@ -697,7 +684,7 @@ public partial class ElbowStudySession : MonoBehaviour
         string kit = !proto.manager.IsConnected ? "Stimulator NOT connected"
                    : proto.Calibrating ? $"STIMULATION ON   level {proto.CalibrationIntensity}" : "Stimulator connected, no current";
         return $"Calibration      elbow {proto.Flexion:F0} deg\n\n{body}\n\n{kit}\n" +
-               $"T {proto.tactileLow} / {proto.cueIntensity}    P {proto.minIntensity} / {proto.maxIntensity}";
+               $"T {proto.tactileLow} / {proto.cueIntensity}    D {proto.minIntensity} / {proto.maxIntensity}";
     }
 
     private void UpdatePanel(Vector3 head)
@@ -710,8 +697,8 @@ public partial class ElbowStudySession : MonoBehaviour
             case Phase.Idle: text = link!=null || linkError!=null ? PairingText() : "Welcome. Please wait for the experimenter."; break;
             case Phase.Calibration: text = CalibrationText(); break;
             case Phase.StanceIntro: text = StanceText(CurStance) + "\n\n" + taskInstruction +
-                "\n\nFor each path:\n1  Stand on the green circle on the floor.\n2  Hold the white ball on the start ball until it turns green.\n3  Move through the tube to the blue ball." +
-                (practiceTrials > 0 ? "\n\nFirst, some practice." : ""); break;
+                "\n\nFor each path:\n1  Stand on the green circle on the floor.\n2  Hold the white ball on the start ball until it turns green.\n3  Enter the tube and pass the blue marker." +
+                "\n\nFirst, four practice paths."; break;
             case Phase.Announce:
                 text = (preview || CurCondition == Condition.Baseline
                         ? "There will be no stimulation in this part."
@@ -723,6 +710,7 @@ public partial class ElbowStudySession : MonoBehaviour
             case Phase.Task:
                 text = TrialHint(head);
                 break;
+            case Phase.PreFatigue:
             case Phase.Questionnaire: text = ""; break;
             case Phase.Rest: text = $"Rest your arm.\nThe next part starts in {Mathf.CeilToInt(Mathf.Max(0, restUntil - Time.unscaledTime))} s."; break;
             case Phase.StanceBreak: text = "Break.\nThe experimenter will help you take off the headset."; break;
@@ -756,15 +744,14 @@ public partial class ElbowStudySession : MonoBehaviour
         string block = CurrentPhase >= Phase.StanceIntro && CurrentPhase <= Phase.StanceBreak
             ? $"stance {stanceIdx + 1}/2 {CurStance}   condition {condIdx + 1}/{order.Length} {CurCondition}   block {blockNumber}" : "";
         string trial = CurrentPhase == Phase.Task || CurrentPhase == Phase.Practice
-            ? $"trial {Mathf.Min(trialIdx + 1, trials.Count)}/{trials.Count} {trialState}" +
-              (trialIdx < trials.Count && trials[trialIdx].probe ? "  PROBE (no output)" : "") : "";
+            ? $"trial {Mathf.Min(trialIdx + 1, trials.Count)}/{trials.Count} {trialState}" : "";
         Color old = GUI.backgroundColor;
         GUI.backgroundColor = paused ? new Color(0.8f, 0.2f, 0.2f) : proto.Armed && proto.InZone && !proto.SuppressOutput ? Color.red : Color.gray;
         GUI.Box(new Rect(10, 10, 760, 230),
             $"{ParticipantId}   {(preview ? "DRY RUN" : "LIVE")} {WilliamsRow + 1} ({string.Join(" > ", order)})   stances {string.Join(" > ", stanceOrder)}\n" +
             $"PHASE: {CurrentPhase}{(paused ? "   *** PAUSED (STOP) ***" : "")}\n{block}\n{trial}\n" +
             $"Kit: {proto.ModeName}   tracking {(proto.TrackingValid ? "ok" : "LOST")}   angle {proto.Flexion:F1}   zone {proto.onsetAngle:F0}->{proto.plateauAngle:F0} {proto.stimMode}\n" +
-            $"target {proto.TargetIntensity}  out {proto.OutputIntensity}   T {proto.tactileLow}-{proto.cueIntensity}  P {proto.minIntensity}-{proto.maxIntensity}  cap {proto.hardCap}\n" +
+            $"target {proto.TargetIntensity}  out {proto.OutputIntensity}   T {proto.tactileLow}-{proto.cueIntensity}  D {proto.minIntensity}-{proto.maxIntensity}  cap {proto.hardCap}\n" +
             $"zero {proto.zeroOffsetDeg:F1}  ROM {proto.romMaxDeg:F0}  L {armLength:F3} m   fidelity: {proto.FidelityRequestResult}\n" +
             $"{proto.Status}\n{panelMessage}", box);
         GUI.backgroundColor = old;
@@ -792,14 +779,14 @@ public partial class ElbowStudySession : MonoBehaviour
             if (Button(ref x, y, w, h, "-" + proto.calibrationStep)) proto.RequestStep(-1);
             if (Button(ref x, y, w, h, "T low")) proto.RequestSetLevel(3);
             if (Button(ref x, y, w, h, "T high")) proto.RequestSetLevel(0);
-            if (Button(ref x, y, w, h, "P low")) proto.RequestSetLevel(1);
-            if (Button(ref x, y, w, h, "P high")) proto.RequestSetLevel(2);
+            if (Button(ref x, y, w, h, "D low")) proto.RequestSetLevel(1);
+            if (Button(ref x, y, w, h, "D high")) proto.RequestSetLevel(2);
             if (Button(ref x, y, w, h, "Drop to 0")) proto.RequestDrop();
             GUI.enabled = true;
             x = 10; y += h + 6;
             GUI.Label(new Rect(x, y, 760, 60),
                 "Order: arm straight -> Set 0 deg; bend fully -> Set ROM max; arm straight forward -> Set L;\n" +
-                "Use approved calibration: T low < T high < P low < P high. End currents before continuing.", box);
+                "Use approved calibration: T low < T high < D low < D high. End currents before continuing.", box);
         }
         if (CurrentPhase == Phase.DriftCheck)
         {
@@ -838,15 +825,16 @@ public partial class ElbowStudySession : MonoBehaviour
             Directory.CreateDirectory(folder);
             string stem = Path.Combine(folder, $"study_{(preview ? "DRY_" : "")}{QuestProElbowPrototype.SafeId(ParticipantId)}_{DateTime.Now:yyyyMMdd_HHmmss_fff}");
             framesLog = Open(stem + "_frames.csv",
-                "t_unity_s,phase,stance,condition,block,trial,trial_state,practice,probe,width_m,direction," +
+                "t_unity_s,phase,stance,condition,block,trial,trial_state,practice,attempt,width_m,direction," +
                 "head_x,head_y,head_z,head_fwd_m,head_side_m,cursor_x,cursor_y,cursor_z,shoulder_x,shoulder_y,shoulder_z,shoulder_valid," +
-                "flexion_deg,tracking_valid,armed,in_zone,target_intensity,output_intensity,deviation_m,progress,paused");
+                "flexion_deg,tracking_valid,armed,in_zone,target_intensity,output_intensity,deviation_m,progress,paused,timed_dt_s,shoulder_back_m");
             trialsLog = Open(stem + "_trials.csv",
-                "participant,williams_row,stance,stance_order,condition,condition_order,block,trial,practice,probe,width_m,direction," +
+                "participant,williams_row,stance,stance_order,condition,condition_order,block,trial,practice,attempt,width_m,direction," +
                 "completed,mt_s,mean_dev_m,max_dev_m,crossings,time_outside_s,near_mean_dev_m,far_mean_dev_m," +
                 "mean_flexion_deg,max_flexion_deg,min_flexion_deg,time_in_zone_s,zone_entries,max_target_intensity,dose_intensity_s," +
-                "max_step_back_m,max_head_forward_m,head_travel_m,max_shoulder_rise_m,arm_length_m,rom_max_deg,tactile_low,tactile_high,painful_low,painful_high,dry_run," +
-                "path_length_m,steering_id");
+                "max_head_back_m,max_head_forward_m,head_travel_m,max_shoulder_rise_m,arm_length_m,rom_max_deg,tactile_low,tactile_high,discomfort_low,discomfort_high,dry_run," +
+                "path_length_m,steering_id,cursor_diameter_m,tunnel_diameter_m,entry_s,end_s,exit_inside,outside_fraction," +
+                "tracking_valid_s,shoulder_valid_s,max_shoulder_back_m");
             questLog = Open(stem + "_questionnaire.csv",
                 "participant,stance,condition,block," + string.Join(",", Array.ConvertAll(questionnaire.items, i => i.key)) + ",duration_s");
             eventsLog = Open(stem + "_events.csv", "t_unity_s,event");
@@ -871,14 +859,15 @@ public partial class ElbowStudySession : MonoBehaviour
         Vector3 rel = head - anchorHead;
         Vector3 sh = proto.ShoulderPosition;
         framesLog.WriteLine(string.Format(Inv,
-            "{0:F6},{1},{2},{3},{4},{5},{6},{7},{8},{9:F3},{10},{11:F4},{12:F4},{13:F4},{14:F4},{15:F4},{16:F4},{17:F4},{18:F4},{19:F4},{20:F4},{21:F4},{22},{23:F2},{24},{25},{26},{27},{28},{29:F4},{30:F4},{31}",
-            Time.realtimeSinceStartupAsDouble, CurrentPhase, StanceName(), ConditionName(), blockNumber,
-            inTrial ? trialIdx : -1, inTrial ? trialState.ToString() : "", t.practice ? 1 : 0, t.probe ? 1 : 0, t.width,
+            "{0:F6},{1},{2},{3},{4},{5},{6},{7},{8},{9:F3},{10},{11:F4},{12:F4},{13:F4},{14:F4},{15:F4},{16:F4},{17:F4},{18:F4},{19:F4},{20:F4},{21:F4},{22},{23:F2},{24},{25},{26},{27},{28},{29:F4},{30:F4},{31},{32:F7},{33:F4}",
+            frameTime, CurrentPhase, StanceName(), ConditionName(), blockNumber,
+            inTrial ? trialIdx : -1, inTrial ? trialState.ToString() : "", t.practice ? 1 : 0, inTrial ? attempt : 0, t.width,
             inTrial ? (t.push ? "push" : "pull") : "",
             head.x, head.y, head.z, Vector3.Dot(rel, anchorFwd), Vector3.Dot(rel, anchorRight),
             cursorPos.x, cursorPos.y, cursorPos.z, sh.x, sh.y, sh.z, proto.ShoulderValid ? 1 : 0,
             proto.Flexion, proto.TrackingValid ? 1 : 0, proto.Armed ? 1 : 0, proto.InZone ? 1 : 0,
-            proto.TargetIntensity, proto.OutputIntensity, dev, progress, paused ? 1 : 0));
+            proto.TargetIntensity, proto.OutputIntensity, dev, progress, paused ? 1 : 0, timedDelta,
+            inTrial && shoulderAnchorValid && proto.ShoulderValid ? -Vector3.Dot(sh - anchorShoulder, anchorFwd) : float.NaN));
         if (Time.unscaledTime >= nextFlush) { FlushAll(); nextFlush = Time.unscaledTime + 1f; }
     }
 
@@ -888,24 +877,29 @@ public partial class ElbowStudySession : MonoBehaviour
         float near = nearTime > 0 ? nearDevSum / nearTime : float.NaN, far = farTime > 0 ? farDevSum / farTime : float.NaN;
         float dur = Mathf.Max(runTime, 1e-6f);
         trialsLog.WriteLine(string.Format(Inv,
-            "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10:F3},{11},{12},{13:F3},{14:F4},{15:F4},{16},{17:F3},{18:F4},{19:F4}," +
-            "{20:F2},{21:F2},{22:F2},{23:F3},{24},{25},{26:F1},{27:F4},{28:F4},{29:F4},{30:F4},{31:F3},{32:F1},{33},{34},{35},{36},{37},{38:F4},{39:F2}",
+            "{0},{1},{2},{3},{4},{5},{6},{7},{8},{9},{10:F3},{11},{12},{13:F6},{14:F4},{15:F4},{16},{17:F3},{18:F4},{19:F4}," +
+            "{20:F2},{21:F2},{22:F2},{23:F3},{24},{25},{26:F1},{27:F4},{28:F4},{29:F4},{30:F4},{31:F3},{32:F1},{33},{34},{35},{36},{37},{38:F4},{39:F3}," +
+            "{40:F3},{41:F3},{42:F6},{43:F6},{44},{45:F5},{46:F5},{47:F5},{48:F4}",
             ParticipantId, WilliamsRow + 1, StanceName(), stanceIdx + 1, ConditionName(), condIdx + 1, blockNumber, trialIdx,
-            t.practice ? 1 : 0, t.probe ? 1 : 0, t.width, t.push ? "push" : "pull", completed ? 1 : 0, mt,
+            t.practice ? 1 : 0, attempt, t.width, t.push ? "push" : "pull", completed ? 1 : 0, runTime,
             devSum / dur, devMax, crossings, timeOutside, near, far,
             validTrackingTime > 0 ? flexSum / validTrackingTime : float.NaN, float.IsInfinity(flexMax) ? float.NaN : flexMax, float.IsInfinity(flexMin) ? float.NaN : flexMin,
             timeInZone, zoneEntries, maxTarget, dose,
-            maxStepBack, maxForward, headTravel, maxShoulderRise, armLength, proto.romMaxDeg,
+            maxHeadBack, maxForward, headTravel, shoulderTime > 0 ? maxShoulderRise : float.NaN, armLength, proto.romMaxDeg,
             proto.tactileLow, proto.cueIntensity, proto.minIntensity, proto.maxIntensity, preview ? 1 : 0,
-            pathLength, t.width > 0 ? pathLength / t.width : float.NaN));
-        LogEvent($"trial {trialIdx} end completed={completed} mt={mt:F2}");
+            pathLength, pathLength / t.width, SteeringProtocol.CursorDiameter, t.width + SteeringProtocol.CursorDiameter,
+            entryTime, endTime, completed ? (exitInside ? "1" : "0") : "", timeOutside / dur,
+            validTrackingTime, shoulderTime, shoulderTime > 0 ? maxShoulderBack : float.NaN));
+        LogEvent($"trial {trialIdx} end completed={completed} mt={runTime:F6}");
     }
 
     private void WriteQuestionnaire()
     {
         if (questLog == null) return;
+        var ratings = new string[questionnaire.items.Length];
+        for (int i = 0; i < questionnaire.Values.Length; i++) ratings[i] = questionnaire.Values[i].ToString(Inv);
         questLog.WriteLine(string.Format(Inv, "{0},{1},{2},{3},{4},{5:F1}",
-            ParticipantId, StanceName(), ConditionName(), blockNumber, string.Join(",", questionnaire.Values),
+            ParticipantId, StanceName(), ConditionName(), blockNumber, string.Join(",", ratings),
             Time.unscaledTime - questionnaire.StartedAt));
         LogEvent("questionnaire " + string.Join(";", questionnaire.Values));
     }

@@ -721,54 +721,16 @@ MonoBehaviour:
   clearCalibrationAtStart: 1
   sharedOnset: 45
   sharedPlateau: 60
-  dryRun: 0
-  widths:
-  - 0.03
-  - 0.045
-  - 0.06
-  - 0.09
-  repsPerCell: 1
-  probeTrials: 2
-  practiceTrials: 4
-  nearDepth: 0.5
-  farDepth: 0.95
-  lateralAmplitude: 0.08
-  cycles: 1.5
+  dryRun: 1
   heightBelowShoulder: 0.1
   cursorOffset: {x: 0, y: 0, z: 0.05}
   homeRadius: 0.15
   startHoldSeconds: 0.3
   trialTimeoutSeconds: 30
-  taskInstruction: 'Move the white ball through the tube, from the start ball to
-    the blue ball,
-
-    as quickly and as accurately as you can.'
   warmUpReps: 4
   restSeconds: 60
   referencePulseSeconds: 1
   armLength: 0
-  questionnaire:
-    items:
-    - key: intensity
-      prompt: How strong was the stimulation in this part?
-      low: no sensation
-      high: strongest I could tolerate
-    - key: pain
-      prompt: How painful was the stimulation in this part?
-      low: no pain
-      high: worst pain imaginable
-    - key: unpleasantness
-      prompt: How unpleasant was it?
-      low: not at all unpleasant
-      high: most unpleasant I could tolerate
-    - key: fear
-      prompt: How worried were you that bending your elbow would trigger stimulation?
-      low: not at all worried
-      high: extremely worried
-    - key: fatigue
-      prompt: How tired is your arm? (Borg CR10)
-      low: nothing at all
-      high: extremely strong (almost maximal)
 --- !u!1001 &569772155
 PrefabInstance:
   m_ObjectHideFlags: 0

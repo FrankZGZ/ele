@@ -1,23 +1,15 @@
 using UnityEngine;
 
 /// <summary>
-/// One 3D steering tunnel: a tube mesh around a polyline, a start ball and an end ball.
-/// The study session builds a new path for every trial and asks this component where the cursor is
-/// relative to the path (distance to the centre line, progress along it).
+/// Straight tube with a staging marker before the timed tunnel and a goal on the exit plane.
 /// </summary>
 public class SteeringTrack : MonoBehaviour
 {
-    [Range(6, 32)] public int sides = 16;
+    private const int sides = 64;
+    public SteeringProtocol.Axis Axis { get; private set; }
+    public Vector3 StagingPoint => Axis.origin - Axis.direction * SteeringProtocol.StagingOffset;
+    public float Length => SteeringProtocol.Length;
 
-    public Vector3[] Points { get; private set; } = new Vector3[0];
-    public float Width { get; private set; }
-    public float Length { get; private set; }
-    public Vector3 StartPoint => Points.Length > 0 ? Points[0] : Vector3.zero;
-    public Vector3 EndPoint => Points.Length > 0 ? Points[Points.Length - 1] : Vector3.zero;
-    /// <summary>Radius of the start/end balls (a little larger than the tube).</summary>
-    public float BallRadius => Width * 0.5f + 0.012f;
-
-    private float[] cumulative = new float[0];
     private MeshFilter tubeFilter;
     private MeshRenderer tubeRenderer;
     private Transform startBall, endBall;
@@ -59,6 +51,8 @@ public class SteeringTrack : MonoBehaviour
         if (endRenderer != null) endRenderer.enabled = visible;
     }
 
+    public void HideStart() => startRenderer.enabled = false;
+
     public void SetBallColors(Color start, Color end)
     {
         SetColor(startRenderer, start);
@@ -76,18 +70,11 @@ public class SteeringTrack : MonoBehaviour
         r.SetPropertyBlock(block);
     }
 
-    /// <summary>Rebuilds the tube around world-space points (at least 2).</summary>
     public void Build(Vector3[] worldPoints, float width)
     {
-        Points = worldPoints;
-        Width = width;
-        int n = worldPoints.Length;
-        cumulative = new float[n];
-        for (int i = 1; i < n; i++) cumulative[i] = cumulative[i - 1] + Vector3.Distance(worldPoints[i - 1], worldPoints[i]);
-        Length = n > 0 ? cumulative[n - 1] : 0;
-
-        // Tube in this object's local space
-        float r = width * 0.5f;
+        Axis = new SteeringProtocol.Axis(worldPoints[0], worldPoints[1]);
+        const int n = 2;
+        float r = (width + SteeringProtocol.CursorDiameter) * 0.5f;
         var verts = new Vector3[n * sides];
         var tris = new int[(n - 1) * sides * 6];
         Vector3 prevNormal = Vector3.zero;
@@ -124,39 +111,8 @@ public class SteeringTrack : MonoBehaviour
         mesh.RecalculateNormals();
         mesh.RecalculateBounds();
 
-        float d = BallRadius * 2f;
-        startBall.position = worldPoints[0];
-        endBall.position = worldPoints[n - 1];
-        startBall.localScale = endBall.localScale = Vector3.one * d;
+        startBall.position = StagingPoint;
+        endBall.position = worldPoints[1];
+        startBall.localScale = endBall.localScale = Vector3.one * (SteeringProtocol.MarkerRadius * 2f);
     }
-
-    /// <summary>
-    /// Closest point on the centre line, searched in segments [fromSegment - back, fromSegment + ahead]
-    /// so the cursor cannot jump to a far part of the path that happens to pass close by.
-    /// Returns the distance to the centre line; segment and progress (0-1 by arc length) come out.
-    /// </summary>
-    public float Project(Vector3 p, int fromSegment, int back, int ahead, out int segment, out float progress)
-    {
-        int n = Points.Length;
-        segment = 0; progress = 0;
-        if (n < 2) return float.PositiveInfinity;
-        int lo = Mathf.Clamp(fromSegment - back, 0, n - 2), hi = Mathf.Clamp(fromSegment + ahead, 0, n - 2);
-        float best = float.PositiveInfinity;
-        for (int i = lo; i <= hi; i++)
-        {
-            Vector3 a = Points[i], ab = Points[i + 1] - a;
-            float len2 = ab.sqrMagnitude;
-            float u = len2 > 1e-9f ? Mathf.Clamp01(Vector3.Dot(p - a, ab) / len2) : 0f;
-            float dist = Vector3.Distance(p, a + u * ab);
-            if (dist < best)
-            {
-                best = dist;
-                segment = i;
-                progress = Length > 0 ? (cumulative[i] + u * Mathf.Sqrt(len2)) / Length : 0f;
-            }
-        }
-        return best;
-    }
-
-    public int SegmentCount => Mathf.Max(0, Points.Length - 1);
 }

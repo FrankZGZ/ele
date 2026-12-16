@@ -1,19 +1,12 @@
-# Elbow SIID · 三条件试跑版
+# Quest 3 肘部轨迹操控实验
 
-本地分支 `study/quest3-mac`。由 GitHub 1d0c3e2 与本机未提交的 Quest 3 steering 脚本整合而来。保留原文件夹名 QuestPro 以兼容已有场景。
+[实验设计、计时、问卷与数据字典](../../../../../Study/README.zh-CN.md) · [Mac 操作指南](../../../../../Study/Mac/README.md) · [中文引言](../../../../../Study/Introduction.zh-CN.md)
 
-## 先试路径
+原有 QuestPro 文件名保留以兼容场景。提交的场景默认锁定输出。先断开设备，用 Dry Run 验证流程。
 
-直接在浏览器打开仓库的 `Study/Preview.html`。在绿点停留 0.3 秒，沿线走到蓝点。可以跳转区块、选择路径、重试和导出 CSV。浏览器只模拟二维曲线，角度来自路径位置，反馈仅以区间百分比显示。两种反馈共用区间，显示的百分比不代表电流或痛感。鼠标数据不能用于研究分析。
+- SteeringProtocol.cs 统一管理 25 cm 直管、2 / 4 / 8 cm 净宽、练习及正式排程与截面计时。
+- ElbowStudySession.cs 负责每种站姿的空间锚点、6 块共 72 条正式试次、8 条练习、问卷和日志。
+- SteeringTrack.cs 用净宽加 1.6 cm 球径绘制管道。VrQuestionnaire.cs 是头显英文题目的唯一来源。
+- Editor/SteeringChecks.cs 提供无设备验证。在 Unity 中选择 eTactileKit → Quest 3 → Check steering protocol。
 
-## Quest 3 + Mac 无输出试跑
-
-按仓库中的 [Mac 操作指南](../../../../../Study/Mac/README.md) 构建并安装独立应用，双击 Start.command 配对。头显完成练习、正式路径、探针和问卷。Mac 浏览器负责编号、阶段控制、轨迹监测、停止、恢复及日志导出。独立应用中的参与者编号由 Mac 在开始时指定。
-
-## 正式排程和记录
-
-- 仅屈肘。Baseline 无输出。Tactile 和 Painful 用同一电触觉接口，不启动手柄振动。两者按同一角度区间线性变化，候选起点 45°、平台 60°，分别使用独立的个体感知端点。研究模式下默认驱动全部 32 通道（`proto.allElectrodes = true`，因单电极在肘部不易感知）。条件名表示实验意图，实际感受需单独验证。
-- 每个姿态先练习 4 条。三组各 8 条，3 / 4.5 / 6 / 9 cm × 推 / 拉 × 1 次，块内打乱。两个反馈块在后半段随机插入 2 条关闭输出的探针（避免固定在末尾引入疲劳/顺序混淆）。共 48 条正式、8 条练习、8 条探针。每 6 人切换起始姿态，12 种排程在 24 人中各出现两次。
-- 记录强度、疼痛、不愉快、运动担忧（中性表述，不提示具体触发关节）和疲劳。Editor 下见工程根目录 ElbowLogs 的 study_*_frames、trials、questionnaire 和 events CSV。试跑文件含 DRY，trials 另标 dry_run。max_step_back_m 由头显位移估算，无法单独区分躯干移动与迈步。dose 是指令值随时间的积分，非实测电荷。
-- 在仓库根目录运行 `python3 Study/baseline.py`，或追加单个 trials CSV 路径。自动输出 `*_baseline.csv`（相对基线差值）、`*_steering.csv`（Steering Law 线性回归 $a, b, R^2$ 与暴露剂量）和 `*_probes.csv`（探针试次与同块同规格主动试次的预期对比）。
-- 本版未在真实人体上验证。默认锁定输出。真实人体实验前须完成伦理审批、知情同意、硬件台架和物理急停机制验证、个体感知校准及追踪验证。未验证的设备参数不能作为人体使用依据。不得从预览推断刺激有效性或安全性。
+Editor 日志目录为工程根目录的 ElbowLogs。独立头显应用的四份实验日志同步到 Study/Mac/Sessions。两种模式的无输出试跑文件均含 DRY。

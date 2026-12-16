@@ -79,9 +79,9 @@ public class QuestProElbowPrototype : MonoBehaviour
     [Range(0, 4095)] public int tactileLow;
     [Tooltip("Upper non-painful tactile endpoint.")]
     [Range(0, 4095)] public int cueIntensity = 0;
-    [Tooltip("Lower endpoint of the painful condition.")]
+    [Tooltip("Lower endpoint of the discomfort condition.")]
     [Range(0, 4095)] public int minIntensity = 0;
-    [Tooltip("Upper endpoint of the painful condition.")]
+    [Tooltip("Upper endpoint of the discomfort condition.")]
     [Range(0, 4095)] public int maxIntensity = 0;
     [Tooltip("Absolute ceiling in DAC units, applied after everything else.")]
     [Range(0, 4095)] public int hardCap = 450;
@@ -109,9 +109,9 @@ public class QuestProElbowPrototype : MonoBehaviour
     public float FlexionRaw { get; private set; }    // unfiltered geometric angle from the latest body sample
     public float FlexionUnzeroed { get; private set; } // filtered geometric angle before zeroing
     public bool InZone { get; private set; }         // elbow inside the stimulation zone (with hysteresis)
-    public int TargetIntensity { get; private set; } // what the mapping asks for (also during probes)
+    public int TargetIntensity { get; private set; } // what the mapping asks for
     public int OutputIntensity { get; private set; } // what was actually commanded (0 = off)
-    /// <summary>Probe trials: the zone and target are computed and logged, but nothing is sent.</summary>
+    /// <summary>When inhibited, the zone and target are computed and logged, but nothing is sent.</summary>
     public bool SuppressOutput { get; set; }
     public bool ReferencePulseActive => refPulseUntil > 0;
     public bool ShoulderValid { get; private set; }
@@ -156,7 +156,7 @@ public class QuestProElbowPrototype : MonoBehaviour
     public string ModeName => manager == null || !manager.IsConnected ? "OFFLINE"
         : Calibrating ? $"CURRENT CALIBRATION (level {CalibrationIntensity}/{calibrationMax})"
         : ReferencePulseActive ? $"REFERENCE PULSE ({refPulseIntensity})"
-        : Armed && SuppressOutput ? "ARMED, PROBE (output suppressed)"
+        : Armed && SuppressOutput ? "ARMED, output suppressed"
         : Armed && InZone ? "STIMULATING"
         : Armed ? "ENABLED (bend to stimulate)"
         : "PREVIEW (output off)";
@@ -320,7 +320,7 @@ public class QuestProElbowPrototype : MonoBehaviour
         }
         else if (!Armed) { StopOutput(); Status = armRefusal ?? "Preview (output off)"; }
         else if (!InZone) { StopOutput(); Status = "Armed / below onset"; }
-        else if (SuppressOutput) { StopOutput(); Status = "Armed / in zone / PROBE: output suppressed"; }
+        else if (SuppressOutput) { StopOutput(); Status = "Armed / in zone / output suppressed"; }
         else if (Time.unscaledTime >= nextSend)
         {
             // Advance by whole periods so the average rate really is sendRate
@@ -753,7 +753,7 @@ public class QuestProElbowPrototype : MonoBehaviour
     //--------------------------------------------------------------------------------------//
     // CSV log: one row per LateUpdate. Columns:
     //   t_unity_s, ovr_now_s, body_sample_s, tracking_age_ms
-    //   flexion_deg (filtered, zeroed; drives output), tracking_valid, armed, in_zone, probe
+    //   flexion_deg (filtered, zeroed; drives output), tracking_valid, armed, in_zone, output_suppressed
     //   target_intensity (what the mapping asks for), intensity (actually commanded; 0 = off)
     //   stim_mode, onset_deg, plateau_deg
     //   event: "on" stimulation frame, "cal_on" calibration frame, "ref_on" reference pulse,
@@ -778,7 +778,7 @@ public class QuestProElbowPrototype : MonoBehaviour
                 safeId, leftArm ? "left" : "right", string.Join(";", electrodeIds ?? new int[0]), allElectrodes,
                 cueIntensity, minIntensity, maxIntensity, hardCap, hysteresisDeg, sendRate, DateTime.Now,
                 enableFilter, spikeMedianWindow, minCutoffHz, beta, zeroOffsetDeg, FidelityRequestResult));
-            log.WriteLine("t_unity_s,ovr_now_s,body_sample_s,tracking_age_ms,flexion_deg,tracking_valid,armed,in_zone,probe," +
+            log.WriteLine("t_unity_s,ovr_now_s,body_sample_s,tracking_age_ms,flexion_deg,tracking_valid,armed,in_zone,output_suppressed," +
                           "target_intensity,intensity,stim_mode,onset_deg,plateau_deg,event,send_ms,status,flexion_raw_deg");
             Debug.Log("[Elbow] Logging to " + LogPath, this);
         }
