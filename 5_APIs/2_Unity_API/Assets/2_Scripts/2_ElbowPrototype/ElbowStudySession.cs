@@ -443,6 +443,8 @@ public partial class ElbowStudySession : MonoBehaviour
             for (int r = 0; r < repsPerCell; r++) trials.AddRange(cells);
             Shuffle(trials, rng);
             if (CurCondition == Condition.Tactile || CurCondition == Condition.Painful)
+            {
+                int half = trials.Count / 2;
                 for (int i = 0; i < probeTrials; i++)
                 {
                     int offset = Mathf.Max(0, participantNumber - 1) + stanceIdx; // participant 0 (pilot) behaves like 1
@@ -450,8 +452,11 @@ public partial class ElbowStudySession : MonoBehaviour
                     if (widthIndex < 0) widthIndex += widths.Length;
                     var t = cells[2 * widthIndex + ((i + offset / 2) % 2)];
                     t.probe = true;
-                    trials.Add(t); // probes always come last, with no announcement
+                    // Insert probes randomly in the second half (after initial exposure) to avoid fixed-end fatigue/order confounds.
+                    int insertAt = rng.Next(half, trials.Count + 1);
+                    trials.Insert(insertAt, t);
                 }
+            }
         }
     }
 

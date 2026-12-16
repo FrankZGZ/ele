@@ -29,7 +29,7 @@ public class VrQuestionnaire
                    low = "no pain", high = "worst pain imaginable" },
         new Item { key = "unpleasantness", prompt = "How unpleasant was it?",
                    low = "not at all unpleasant", high = "most unpleasant I could tolerate" },
-        new Item { key = "fear", prompt = "How worried were you that bending your elbow would trigger stimulation?",
+        new Item { key = "fear", prompt = "How worried were you that moving your arm would trigger stimulation?",
                    low = "not at all worried", high = "extremely worried" },
         new Item { key = "fatigue", prompt = "How tired is your arm? (Borg CR10)",
                    low = "nothing at all", high = "extremely strong (almost maximal)" },
