@@ -18,26 +18,44 @@ public static class QuestProElbowSetup
     public static void BuildBatch()
     {
         CreateScene();
+        EnsureControllerModels();
         ConfigureAndroid();
         ConfigurePrototypeRendering();
-        var kit = Object.FindFirstObjectByType<ETactileKitManager>();
-        var kitSettings = new SerializedObject(kit);
-        kitSettings.FindProperty("useDiscovery").boolValue = true;
-        kitSettings.FindProperty("targetDeviceId").stringValue = "604FE0";
-        kitSettings.FindProperty("discoveryTimeoutMs").intValue = 2000;
-        kitSettings.ApplyModifiedPropertiesWithoutUndo();
-        EditorSceneManager.MarkSceneDirty(kit.gameObject.scene);
+        var session = Object.FindFirstObjectByType<ElbowStudySession>();
+        if (session == null || session.proto == null || session.rig == null || session.tubeMaterial == null)
+            throw new System.InvalidOperationException("Quest 3 study setup incomplete.");
         EditorSceneManager.SaveOpenScenes();
         var args = System.Environment.GetCommandLineArgs();
         int index = System.Array.IndexOf(args, "-elbowApk");
         if (index < 0 || index + 1 >= args.Length) throw new System.ArgumentException("Missing -elbowApk output path.");
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             scenes = new[] { ScenePath }, locationPathName = args[index + 1],
-            target = BuildTarget.Android, options = BuildOptions.Development
+            target = BuildTarget.Android, options = BuildOptions.None
         });
         if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
-            throw new System.Exception("Quest Pro APK build failed: " + report.summary.result);
+            throw new System.Exception("Quest 3 APK build failed: " + report.summary.result);
         Debug.Log("ELBOW_APK_BUILD_SUCCEEDED " + args[index + 1]);
+    }
+
+    /// <summary>Shows the Touch controller models (Meta's OVRControllerPrefab) while a controller is held.
+    /// Safe to run again.</summary>
+    private static void EnsureControllerModels()
+    {
+        var rig = Object.FindFirstObjectByType<OVRCameraRig>();
+        var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Packages/com.meta.xr.sdk.core/Prefabs/OVRControllerPrefab.prefab");
+        if (rig == null || prefab == null) { Debug.LogWarning("[Elbow] Controller models not added (rig or prefab missing)."); return; }
+        foreach (bool left in new[] { true, false })
+        {
+            Transform anchor = left ? rig.leftControllerInHandAnchor : rig.rightControllerInHandAnchor;
+            string name = left ? "Controller Model Left" : "Controller Model Right";
+            if (anchor == null || anchor.Find(name) != null) continue;
+            var model = (GameObject)PrefabUtility.InstantiatePrefab(prefab, anchor);
+            model.name = name;
+            var helper = model.GetComponentInChildren<OVRControllerHelper>(true);
+            if (helper != null) helper.m_controller = left ? OVRInput.Controller.LTouch : OVRInput.Controller.RTouch;
+        }
+        EditorSceneManager.MarkSceneDirty(rig.gameObject.scene);
+        Debug.Log("[Elbow] Controller models ready.");
     }
 
     private static void ConfigurePrototypeRendering()
@@ -78,6 +96,11 @@ public static class QuestProElbowSetup
         if (File.Exists(ScenePath))
         {
             EditorSceneManager.OpenScene(ScenePath);
+            if (Object.FindFirstObjectByType<ElbowStudySession>() is not { tubeMaterial: not null })
+            {
+                AddStudySession();
+                EditorSceneManager.SaveOpenScenes();
+            }
             return;
         }
         string prefabPath = AssetDatabase.GUIDToAssetPath("126d619cf4daa52469682f85c1378b4a");
@@ -123,10 +146,82 @@ public static class QuestProElbowSetup
         rig.centerEyeAnchor.GetComponent<Camera>().clearFlags = CameraClearFlags.SolidColor;
         rig.centerEyeAnchor.GetComponent<Camera>().backgroundColor = new Color(0.025f, 0.035f, 0.06f);
         ConfigureAndroid();
+        AddStudySession();
         EditorSceneManager.SaveScene(scene, ScenePath);
         Selection.activeGameObject = root;
         AssetDatabase.SaveAssets();
-        Debug.Log("Elbow scene created. Set the manager's IP and calibration file, then build Android. A enables output; B stops.");
+        Debug.Log("Elbow scene created with the study session. Set the manager's IP, the participant number and the " +
+                  "stimulated arm on 'Elbow Study Session', then press Play (Link) or build Android.");
+    }
+
+    public const string TubeMaterialPath = "Assets/2_Scripts/2_ElbowPrototype/SteeringTube.mat";
+
+    /// <summary>Adds the study session (steering task, conditions, questionnaire, logs) to the open scene,
+    /// creates the transparent tube material as an asset (so its shader variant is kept in builds) and sets
+    /// OVRManager's body-tracking fidelity to High (Inside-Out Body Tracking on Quest 3). Safe to run again.</summary>
+    [MenuItem("eTactileKit/Quest Pro/Add Study Session (Quest 3 steering study)")]
+    public static void AddStudySession()
+    {
+        var rig = Object.FindFirstObjectByType<OVRCameraRig>();
+        var proto = Object.FindFirstObjectByType<QuestProElbowPrototype>();
+        if (rig == null || proto == null) { Debug.LogError("Open the elbow prototype scene first."); return; }
+        var session = Object.FindFirstObjectByType<ElbowStudySession>();
+        if (session == null)
+        {
+            var go = new GameObject("Elbow Study Session");
+            Undo.RegisterCreatedObjectUndo(go, "Add study session");
+            session = go.AddComponent<ElbowStudySession>();
+        }
+        session.proto = proto;
+        session.rig = rig;
+        var tube = AssetDatabase.LoadAssetAtPath<Material>(TubeMaterialPath);
+        if (tube == null)
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) { Debug.LogError("URP Unlit shader not found; tube material not created."); }
+            else
+            {
+                tube = new Material(shader);
+                ElbowStudySession.MakeTransparent(tube);
+                tube.SetColor("_BaseColor", new Color(0.55f, 0.8f, 1f, 0.28f));
+                AssetDatabase.CreateAsset(tube, TubeMaterialPath);
+            }
+        }
+        session.tubeMaterial = tube;
+        proto.arm = session.stimulatedArm;
+        proto.requestHighFidelity = true;
+        EditorUtility.SetDirty(session);
+        EditorUtility.SetDirty(proto);
+
+        var ovr = rig.GetComponent<OVRManager>();
+        if (ovr != null) Debug.Log("[Elbow] " + SetBodyTrackingFidelityHigh(ovr));
+        EditorSceneManager.MarkSceneDirty(rig.gameObject.scene);
+        AssetDatabase.SaveAssets();
+        Selection.activeGameObject = session.gameObject;
+        Debug.Log("Study session added. Save the scene (Ctrl+S). Check OVRManager > Movement Tracking > Body Tracking Fidelity = High.");
+    }
+
+    /// <summary>Finds OVRManager's body-tracking fidelity field by name (it differs between SDK versions) and sets
+    /// it to High. Returns what it did, so a miss is visible in the Console.</summary>
+    private static string SetBodyTrackingFidelityHigh(OVRManager ovr)
+    {
+        var so = new SerializedObject(ovr);
+        var it = so.GetIterator();
+        bool enter = true;
+        while (it.NextVisible(enter))
+        {
+            enter = true;
+            if (it.propertyType != SerializedPropertyType.Enum) continue;
+            string name = it.name.ToLowerInvariant();
+            if (!name.Contains("fidelity")) continue;
+            int high = System.Array.IndexOf(it.enumNames, "High");
+            if (high < 0) continue;
+            it.enumValueIndex = high;
+            so.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(ovr);
+            return $"OVRManager.{it.propertyPath} set to High (Inside-Out Body Tracking).";
+        }
+        return "Body tracking fidelity field NOT found on OVRManager: set Movement Tracking > Body Tracking Fidelity = High by hand.";
     }
 
     /// <summary>Adds Meta's tracked hand meshes (OVRHandPrefab) under the rig's hand anchors and turns on
@@ -283,8 +378,8 @@ public static class QuestProElbowSetup
         PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
         PlayerSettings.Android.forceInternetPermission = true;
-        PlayerSettings.productName = "Quest Pro Elbow Prototype";
-        PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.etactilekit.questpro.elbow");
+        PlayerSettings.productName = "Quest 3 Elbow Study";
+        PlayerSettings.SetApplicationIdentifier(UnityEditor.Build.NamedBuildTarget.Android, "com.etactilekit.quest3.siid");
         PlayerSettings.Android.applicationEntry = AndroidApplicationEntry.GameActivity;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel32;
         PlayerSettings.SetGraphicsAPIs(BuildTarget.Android, new[] { GraphicsDeviceType.Vulkan });
@@ -315,7 +410,7 @@ public static class QuestProElbowSetup
         AssetDatabase.SaveAssets();
     }
 
-    [MenuItem("eTactileKit/Quest Pro/Build Elbow Prototype APK")]
+    [MenuItem("eTactileKit/Quest 3/Build Standalone Study APK")]
     public static void BuildApk()
     {
         if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
@@ -324,14 +419,14 @@ public static class QuestProElbowSetup
             Debug.Log("Switching to Android. Wait for import to finish, then select Build Elbow Prototype APK again.");
             return;
         }
-        if (!File.Exists(ScenePath)) CreateScene();
+        CreateScene();
         if (!File.Exists(ScenePath)) return;
         ConfigureAndroid();
-        string path = EditorUtility.SaveFilePanel("Build Quest Pro prototype", "", "QuestPro-Elbow.apk", "apk");
+        string path = EditorUtility.SaveFilePanel("Build Quest 3 standalone study", "", "Quest3-SIID.apk", "apk");
         if (string.IsNullOrEmpty(path)) return;
         var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
             scenes = new[] { ScenePath }, locationPathName = path,
-            target = BuildTarget.Android, options = BuildOptions.Development
+            target = BuildTarget.Android, options = BuildOptions.None
         });
         Debug.Log("Quest Pro build: " + report.summary.result);
     }

@@ -513,6 +513,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 2143269084}
+  - {fileID: 569772156}
   m_Father: {fileID: 264564165}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &472437240
@@ -592,6 +593,7 @@ GameObject:
   - component: {fileID: 553451939}
   - component: {fileID: 553451938}
   - component: {fileID: 553451937}
+  - component: {fileID: 553451940}
   m_Layer: 0
   m_Name: Elbow WiFi Prototype
   m_TagString: Untagged
@@ -614,13 +616,14 @@ MonoBehaviour:
   rig: {fileID: 264564166}
   body: {fileID: 338355818}
   manager: {fileID: 553451938}
-  arm: 0
-  allElectrodes: 1
+  arm: 1
+  allElectrodes: 0
   electrodeIds: 00000000
-  startAngle: 30
-  stopAngle: 20
-  fullAngle: 100
-  maximumGain: 0.25
+  requestHighFidelity: 1
+  stimMode: 2
+  onsetAngle: 45
+  plateauAngle: 60
+  hysteresisDeg: 2.5
   sendRate: 50
   enableFilter: 1
   spikeMedianWindow: 3
@@ -630,16 +633,19 @@ MonoBehaviour:
   lineMaterial: {fileID: 2100000, guid: a30223daea978664eafa7ec309bca403, type: 2}
   showAvatar: 1
   showSkeletonLines: 0
-  useThresholds: 1
+  zeroOffsetDeg: 0
+  romMaxDeg: 0
   participantId: P00
-  perceptionThreshold: 0
-  discomfortThreshold: 0
-  upperFraction: 0.8
+  tactileLow: 0
+  cueIntensity: 0
+  minIntensity: 0
+  maxIntensity: 0
   hardCap: 450
   calibrationStep: 5
   calibrationMax: 450
   calibrationBlink: 1
   blinkInterval: 0.5
+  studyMode: 0
   enableLog: 1
 --- !u!114 &553451938
 MonoBehaviour:
@@ -656,7 +662,7 @@ MonoBehaviour:
   connectionType: 1
   portName: COM12
   baudRate: 921600
-  ipAddress: 192.168.4.1
+  ipAddress: 192.168.1.2
   wifiPort: 8080
   useDiscovery: 1
   targetDeviceId: 604FE0
@@ -695,6 +701,140 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &553451940
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 553451936}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3a4664d89af74fcf8a6c52bc70b13924, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  proto: {fileID: 553451937}
+  rig: {fileID: 264564166}
+  tubeMaterial: {fileID: 2100000, guid: 3bea4c3d72c234903b34617e378f1b3d, type: 2}
+  participantNumber: 1
+  stimulatedArm: 1
+  clearCalibrationAtStart: 1
+  sharedOnset: 45
+  sharedPlateau: 60
+  dryRun: 0
+  widths:
+  - 0.03
+  - 0.045
+  - 0.06
+  - 0.09
+  repsPerCell: 1
+  probeTrials: 2
+  practiceTrials: 4
+  nearDepth: 0.5
+  farDepth: 0.95
+  lateralAmplitude: 0.08
+  cycles: 1.5
+  heightBelowShoulder: 0.1
+  cursorOffset: {x: 0, y: 0, z: 0.05}
+  homeRadius: 0.15
+  startHoldSeconds: 0.3
+  trialTimeoutSeconds: 30
+  taskInstruction: 'Move the white ball through the tube, from the start ball to
+    the blue ball,
+
+    as quickly and as accurately as you can.'
+  warmUpReps: 4
+  restSeconds: 60
+  referencePulseSeconds: 1
+  armLength: 0
+  questionnaire:
+    items:
+    - key: intensity
+      prompt: How strong was the stimulation in this part?
+      low: no sensation
+      high: strongest I could tolerate
+    - key: pain
+      prompt: How painful was the stimulation in this part?
+      low: no pain
+      high: worst pain imaginable
+    - key: unpleasantness
+      prompt: How unpleasant was it?
+      low: not at all unpleasant
+      high: most unpleasant I could tolerate
+    - key: fear
+      prompt: How worried were you that bending your elbow would trigger stimulation?
+      low: not at all worried
+      high: extremely worried
+    - key: fatigue
+      prompt: How tired is your arm? (Borg CR10)
+      low: nothing at all
+      high: extremely strong (almost maximal)
+--- !u!1001 &569772155
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 354861931}
+    m_Modifications:
+    - target: {fileID: 112276, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_Name
+      value: Controller Model Left
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 11479374, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_controller
+      value: 1
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+--- !u!4 &569772156 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+  m_PrefabInstance: {fileID: 569772155}
+  m_PrefabAsset: {fileID: 0}
 --- !u!1 &617207641
 GameObject:
   m_ObjectHideFlags: 0
@@ -760,7 +900,10 @@ MonoBehaviour:
   avatar: {fileID: 803150920}
   hideHead: 1
   useXrHands: 1
+  followControllers: 1
   fitArmLength: 1
+  pinArmJoints: 1
+  maxStretch: 0.5
 --- !u!4 &785524604
 Transform:
   m_ObjectHideFlags: 0
@@ -806,6 +949,7 @@ Transform:
   m_ConstrainProportionsScale: 0
   m_Children:
   - {fileID: 1819357794}
+  - {fileID: 1744576123}
   m_Father: {fileID: 264564164}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1001 &803150919
@@ -881,6 +1025,72 @@ PrefabInstance:
 Animator:
   m_CorrespondingSourceObject: {fileID: 5866666021909216657, guid: f8d84870388dd1548ba46f7ff2024cda, type: 3}
   m_PrefabInstance: {fileID: 803150919}
+  m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1744576122
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 799774761}
+    m_Modifications:
+    - target: {fileID: 112276, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_Name
+      value: Controller Model Right
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalPosition.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalPosition.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalPosition.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalRotation.w
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalRotation.x
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalRotation.y
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalRotation.z
+      value: -0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_LocalEulerAnglesHint.z
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 11479374, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+      propertyPath: m_controller
+      value: 2
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+--- !u!4 &1744576123 stripped
+Transform:
+  m_CorrespondingSourceObject: {fileID: 488160, guid: d9809c5e8418bb047bf2c8ba1d1a2cec, type: 3}
+  m_PrefabInstance: {fileID: 1744576122}
   m_PrefabAsset: {fileID: 0}
 --- !u!1 &1819357793
 GameObject:
