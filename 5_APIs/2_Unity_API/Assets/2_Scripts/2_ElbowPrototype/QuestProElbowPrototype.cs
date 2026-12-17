@@ -116,6 +116,14 @@ public class QuestProElbowPrototype : MonoBehaviour
     public bool ReferencePulseActive => refPulseUntil > 0;
     public bool ShoulderValid { get; private set; }
     public Vector3 ShoulderPosition { get; private set; } // world position of the stimulated arm's shoulder
+    public Vector3 ElbowPosition { get; private set; }
+    public Vector3 WristPosition { get; private set; }
+    public double BodySampleTime { get; private set; } = double.NaN;
+    public bool BodySampleNew { get; private set; }
+    // Task send attempts only. Kept through a same-frame Disarm so the last command remains auditable.
+    public double CommandTime { get; private set; } = double.NaN;
+    public int CommandLevel { get; private set; }
+    public bool CommandAccepted { get; private set; }
     public string Status { get; private set; } = "Waiting for body tracking";
     public string LogPath { get; private set; }
     public string FidelityRequestResult { get; private set; } = "not requested";
@@ -238,6 +246,9 @@ public class QuestProElbowPrototype : MonoBehaviour
         if (rig == null || body == null || manager == null) return;
         frameEvent = "";
         frameSendMs = 0;
+        CommandTime = double.NaN;
+        CommandLevel = 0;
+        CommandAccepted = false;
         TrackingValid = ReadBody();
         UpdateZone();
         XRDevice left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
@@ -328,7 +339,10 @@ public class QuestProElbowPrototype : MonoBehaviour
             nextSend = Mathf.Max(nextSend + period, Time.unscaledTime - period);
             sendTimer.Restart();
             OutputIntensity = TargetIntensity;
+            CommandLevel = OutputIntensity;
+            CommandTime = Time.realtimeSinceStartupAsDouble;
             outputSent = manager.SendIntensity(ActiveIds(), OutputIntensity);
+            CommandAccepted = outputSent;
             sendTimer.Stop();
             frameSendMs += sendTimer.Elapsed.TotalMilliseconds;
             frameEvent = "on";
@@ -599,6 +613,8 @@ public class QuestProElbowPrototype : MonoBehaviour
     {
         var sample = body.isActiveAndEnabled ? body.BodyState : null;
         bool available = sample.HasValue && sample.Value.JointLocations != null;
+        BodySampleTime = available ? sample.Value.Time : double.NaN;
+        BodySampleNew = available && !double.IsNaN(BodySampleTime) && BodySampleTime != lastSample;
         if (available && sample.Value.Time != lastSample)
         {
             lastSample = sample.Value.Time;
@@ -630,6 +646,8 @@ public class QuestProElbowPrototype : MonoBehaviour
         if (ShoulderValid) ShoulderPosition = points[first];
         if (!valid[first] || !valid[first+1] || !valid[first+2] || first != filterArm) { ResetFilter(); filterArm = first; }
         if (!valid[first] || !valid[first+1] || !valid[first+2]) return false;
+        ElbowPosition = points[first+1];
+        WristPosition = points[first+2];
         Vector3 upper = points[first] - points[first+1], lower = points[first+2] - points[first+1];
         if (upper.sqrMagnitude < 0.0001f || lower.sqrMagnitude < 0.0001f) { ResetFilter(); return false; }
         if (newSample)

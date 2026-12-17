@@ -18,5 +18,6 @@
 # Local-only (not for upload)
 1_eTactileKit_Firmware/lib/Configuration/configuration.h
 5_APIs/2_Unity_API/ElbowLogs/
+Study/__pycache__/
 work/
 5_APIs/2_Unity_API/.utmp/

@@ -5,13 +5,15 @@ using UnityEngine;
 /// <summary>One source of truth for the design, independent of serialized Inspector overrides.</summary>
 public static class SteeringProtocol
 {
-    public const float Length = 0.25f, CursorDiameter = 0.016f;
+    public const float Length = 0.25f, Width = 0.04f;
+    public const float WireDiameter = 0.01f, RingInnerDiameter = WireDiameter + Width;
+    public const float RingThickness = 0.01f, Tolerance = Width * 0.5f;
+    public const string Task = "ring_wire_v1";
     public const float StagingOffset = 0.02f, MarkerRadius = 0.012f;
-    private static readonly float[] Widths = { 0.02f, 0.04f, 0.08f };
 
     public struct Trial
     {
-        public float width; // available diameter for the cursor centre
+        public float width => Width;
         public bool push, practice;
     }
 
@@ -19,14 +21,9 @@ public static class SteeringProtocol
     {
         var rng = new System.Random(participant * 1000 + (practice ? 900 + stanceIndex : block));
         var trials = new List<Trial>();
-        // In practice both directions occur at 4 cm. Reverse the other two directions across stances.
-        for (int rep = 0; rep < (practice ? 1 : 2); rep++)
-            for (int i = 0; i < Widths.Length; i++)
-                foreach (bool push in new[] { true, false })
-                {
-                    if (practice && i != 1 && push != ((i == 0) == (stanceIndex == 0))) continue;
-                    trials.Add(new Trial { width = Widths[i], push = push, practice = practice });
-                }
+        for (int rep = 0; rep < (practice ? 2 : 6); rep++)
+            foreach (bool push in new[] { true, false })
+                trials.Add(new Trial { push = push, practice = practice });
         for (int i = trials.Count - 1; i > 0; i--)
         {
             int j = rng.Next(i + 1);
@@ -44,6 +41,17 @@ public static class SteeringProtocol
         Vector3 far = shoulder + forward * FarDepth(length, drop) + Vector3.down * drop;
         Vector3 near = far - forward * Length;
         return push ? new[] { near, far } : new[] { far, near };
+    }
+
+    // Physical position on the same wire, measured away from the user in either direction.
+    public static float FromNear(float depth, bool push) => push ? depth : Length - depth;
+
+    // Split the clipped time interval at the physical midpoint, even during reversals.
+    public static float NearFraction(float from, float to)
+    {
+        const float mid = Length / 2;
+        if (from == to) return from < mid ? 1 : 0;
+        return Mathf.Clamp01((mid - Mathf.Min(from, to)) / Mathf.Abs(to - from));
     }
 
     public readonly struct Interval

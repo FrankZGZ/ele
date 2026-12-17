@@ -1,12 +1,12 @@
-# Elbow steering study on Quest 3
+# Ring-and-Wire on Quest 3
 
-[中文方案](README.zh-CN.md) · [Introduction and sources](Introduction.md) · [Mac guide](Mac/README.md) · [Mouse preview](Preview.html)
+[Short paper draft](ShortPaper.md) · [中文方案](README.zh-CN.md) · [Introduction and sources](Introduction.md) · [Mac guide](Mac/README.md) · [Mouse preview](Preview.html)
 
 Does freedom to reposition change the performance cost of movement-contingent elbow feedback? The checked-in scene starts in **Dry Run**, with device output locked. Keep the device disconnected for rehearsal. The study reuses eTactileKit hardware. No human or physical output testing is implied by a successful build.
 
 ## Session design
 
-Each participant performs 72 formal paths and eight practice paths. Each stance begins with four unscored practice paths that cover all three widths and both directions. Each stance has three feedback blocks. Each block shuffles three clearances × two directions × two repetitions, for 12 paths. There are no extra trials. Practice is logged separately.
+Each participant performs 72 formal paths and eight practice paths. Each stance begins with two practice pushes and two practice pulls. The three feedback blocks in that stance each shuffle six pushes and six pulls. There are no extra trials. Practice is logged separately.
 
 | Factor | Definition |
 |---|---|
@@ -16,22 +16,18 @@ Each participant performs 72 formal paths and eight practice paths. Each stance 
 | Length | 25 cm between entry and exit planes, independent of reach. |
 | Order | IDs 1–9999. Six feedback permutations repeat across stances. Starting stance alternates every six IDs. IDs 1–12 cover all order combinations. |
 
-The stance anchor is captured at practice onset. All three blocks within a stance share the same world-fixed path. The axis follows horizontal gaze at anchoring, 10 cm below the shoulder. For shoulder-to-cursor reach L, the far end is placed at horizontal depth sqrt((0.95 L)² − 0.10²) − 0.02 m. This reserves space for the pull staging marker. The near end is 25 cm closer. Check both ends, tracking noise, controller visibility and posture in a disconnected rehearsal. Dry Run uses L = 0.65 m if unset and can fall back to an estimated shoulder.
+The stance anchor is captured at practice onset. All three blocks within a stance share the same world-fixed path. The axis follows horizontal gaze at anchoring, 10 cm below the shoulder. For shoulder-to-ring-centre reach L, the far end is placed at horizontal depth sqrt((0.95 L)² − 0.10²) − 0.02 m. This reserves space for the pull staging marker. The near end is 25 cm closer. Check both ends, tracking noise, controller visibility and posture in a disconnected rehearsal. Dry Run uses L = 0.65 m if unset and can fall back to an estimated shoulder.
 
-## Geometry and timing
+## Ring-and-Wire geometry and timing
 
-W is the available diameter for the centre of the 1.6 cm ball, computed as tunnel inner diameter minus ball diameter. The ball must fit entirely within the cross-section. [Amini et al., VRST 2025](https://mrezaamini.github.io/papers/vrst25-tunnels.pdf#page=5) compare ball-and-tunnel and ring-and-wire tasks. [Amini et al., CHI 2026](https://mrezaamini.github.io/papers/chi26-steeringTP.pdf#page=5) use 25 and 40 cm ring-and-wire paths. We adopt the clearances and one length. The task, posture and timing protocol differ.
+Use the v0.2.0 app with the matching console. The ring has a 5 cm inner diameter and a 1 cm thick rim. The wire diameter is 1 cm. Diametral clearance is 4 cm, so the radius available to the ring centre is **2 cm**. The white ring translates with the controller offset, 5 cm along its local forward axis. The ring plane stays perpendicular to the wire. Nothing snaps the ring onto the wire. The orange and blue outlines are guides.
 
-| W | Centre tolerance | Inner diameter | Nominal A/W |
-|---|---|---|---|
-| 2 cm | 1 cm | 3.6 cm | 12.5 |
-| 4 cm | 2 cm | 5.6 cm | 6.25 |
-| 8 cm | 4 cm | 9.6 cm | 3.125 |
+[Amini et al., VRST 2025](https://mrezaamini.github.io/papers/vrst25-tunnels.pdf#page=5) compare the two steering tasks. [Amini et al., CHI 2026, §§4.3–4.4](https://mrezaamini.github.io/papers/chi26-steeringTP.pdf#page=5) include our selected 25 cm length and 4 cm clearance. The fixed geometry, stance manipulation, repetitions and error policy here serve a different research question.
 
-1. Return within 15 cm horizontally of the head anchor. In manual mode the experimenter releases the path with Space. Hold the cursor within 1.2 cm of a marker 2 cm before the entrance for 0.30 s.
-2. After green, the first forward centre crossing inside the entry aperture starts MT. A missed entry returns to staging. Elapsed time excludes acquisition, hold and waiting. In active device blocks the session requests arming at valid entry. Actual command timing depends on tracking and frame updates.
-3. The first forward crossing of the exit plane ends MT, even if the ball is outside. Both gate times use linear interpolation between samples. An off-centre exit counts as a completion with an accuracy error. A 30 s timeout has completed = 0 and a blank exit flag. Leaving and re-entering the tube does not reset the clock.
-4. Backward movement beyond the entrance or radial deviation above W/2 counts as outside. Each timed sample contributes the clipped duration since the previous sample. Intervals are classified at their right endpoint. STOP during movement restarts the same trial with a new attempt. STOP during post-trial feedback preserves the recorded result.
+1. Return within 15 cm horizontally of the head anchor. In manual mode the experimenter releases the trial with Space. Centre the ring within 1.2 cm of the staging point 2 cm before the wire. Hold for 0.30 s until green.
+2. After Go, enter in the indicated direction with radial deviation below 2 cm. A miss returns to staging. Valid entry starts MT and requests arming in active device blocks. Go to entry includes approach travel. Keep this interval separate from MT.
+3. Move quickly and accurately. Contact turns the ring red. Continue through the blue exit guide. The first forward crossing of the exit plane ends timing even if off-centre. Both gate times use linear interpolation between frames. A 30 s timeout counts as incomplete, with a blank exit flag. STOP during movement restarts that trial with a new attempt. STOP after the trial has been recorded preserves its result.
+4. While on the wire, contact starts at radial deviation ≥ 2 cm. Outside time uses > 2 cm. Count each continuous contact once. Retreat behind the entry has its own count and duration. Intervals are clipped to the timing window and classified by their endpoint. A clean completion requires reaching the exit without contact or retreat.
 
 ## Ratings and time budget
 
@@ -47,15 +43,34 @@ After calibration and before first practice, record current arm fatigue once. Af
 
 Allow **45–60 minutes per participant** as a planning estimate. Budget 15–20 min for consent, fitting and individual calibration, 6–10 min for instructions, stance changes, warm-ups and checks, 11–16 min for 80 paths at 8–12 s each including reset, 3–5 min for surveys, five 60 s inter-block rests, and about 3 min for debriefing. The last survey ends the session. Longer rests and interruptions add time. Verify with a pilot.
 
-## Data and planned contrasts
+## Data and planned analysis
 
-Quest and console keep four study CSVs. Use participant, stance, block, practice, zero-based trial and attempt to align records within a session. The panel shows one-based trial numbers.
+Within a session, join by stance, block, practice flag, zero-based trial and attempt. The console displays trial numbers from one. The four raw CSVs are kept on the headset and synced to the console.
 
-- **trials** records the final attempt, gate times, completion, exit accuracy, geometry, MT, outside fraction, flexion and head/shoulder displacement relative to the stance anchor. Backward head motion alone cannot identify a step. Dose integrates commanded units over time, with no direct measurement of electrical charge.
-- **frames** includes staging and paused samples. Use timed_dt_s > 0 for timed intervals, including the final crossing frame that transitions to Feedback. Raw poses are sampled per frame. Deviation and progress are clipped at the terminal plane or deadline. Physical near-to-far progress equals progress on pushes and 1 − progress on pulls. Inspect tracking flags and shoulder validity before interpreting motion.
-- **questionnaire** has a block 0 fatigue row with four blank responses and six full rows. **events** includes anchors, phase transitions, missed entries and interrupted attempts.
+- **trials** has the final attempt. Check `task=ring_wire_v1` and exclude practice and dry runs for formal analysis. `path_length_m` is the design length. `travel_m` sums clipped 3D displacements. `mean_speed_m_s` divides travel by elapsed time. `crossings` counts contact episodes. `retreats` counts returns behind the entry. `clean_completion`, `completed` and `exit_inside` are distinct.
+- **frames** contains preparation, pauses and surveys too. Match the final attempt and filter `phase=Task`, `practice=0`, `paused=0`, `timed_dt_s>0`, including the last frame in Feedback. `cursor_x/y/z` is the raw ring centre. Clipped `ring_local_x_m` and `ring_local_y_m` are rightward and upward offsets. `from_near_m` is signed distance from the near end along the wire, for both directions. Negative positions or positions past 25 cm can indicate retreat.
+- **events** contains anchor positions, transitions, missed entries and retries. **questionnaire** has a fatigue-only row followed by six block rows. Ratings are shared across directions within a block.
 
-Run `python3 Study/baseline.py Study/Mac/Sessions/*_trials.csv` from the repository root. It creates per-cell baseline comparisons, descriptive block steering fits, and matched contrasts for each participant, width and direction. Separate DRY rehearsals from measured sessions. The primary time contrast is **(D − T)Wall − (D − T)Free**. Positive values mean a larger D versus T time cost at the wall. Keep missing cells blank. Report completion on all formal trials, and MT, outside fraction and exit accuracy on completions. Check the impact of timeouts and interrupted attempts. Inspect perceived strength and unpleasantness before interpreting D versus T. A single length supports comparing precision levels, with no claim of a general steering-law fit or effective throughput.
+### Sampling and interpretation
+
+The Android app requests 90 Hz when supported. Use successive `t_unity_s` values for actual per-frame intervals. Body timestamps (`body_sample_time_s`) come from the tracking provider. Repeated poses can span multiple frames. Use `body_sample_new`, validity flags, raw elbow and wrist positions and `flexion_raw_deg` to examine tracking. `flexion_deg` is the filtered, zeroed estimate. Avoid treating head motion as a direct measure of steps.
+
+Task commands target 50 Hz during active output. `command_sent_s`, `command_level` and `command_accepted` capture task intensity send attempts and the local API result. Calibration and off requests are excluded. `first_output_s` and `first_output_from_near_m` describe the first successful nonzero command within MT. A missing command is NaN. The command integral `dose_intensity_s` is in application units. Angle-zone occupancy can occur without stimulation. These logs cannot establish delivered charge or perceptual onset.
+
+### Short paper contrasts
+
+Run `python3 Study/baseline.py Study/Mac/Sessions/*_trials.csv`. Keep each original trials file beside its matching frames file. The script writes separate outputs per session.
+
+| Suffix | Summary |
+|---|---|
+| trials_cells | 12 stance × feedback × direction cells with six formal attempts expected each |
+| trials_baseline | Active conditions relative to the no-output baseline |
+| trials_contrasts | D minus T in each stance and the Wall minus Free difference, by direction and equally weighted across directions |
+| trials_quality | With companion frames, inter-frame gaps, observed app rate, valid new body samples per second and tracking coverage per final attempt |
+
+The primary estimate is **(D − T)Wall − (D − T)Free** for `mt_s`, row `equal_push_pull`. Positive values indicate a larger D versus T time cost at the wall. Missing paired directions leave the estimate blank. Estimate uncertainty across participants. Check completion and clean completion on all formal trials, then MT, contact, outside fraction, exit accuracy and kinematics on completions. Inspect interruptions, missing data, sensation intensity and unpleasantness. Predefine a practical equivalence margin before claiming maintained performance.
+
+Compare the same 12.5 cm halves in push and pull. The near half occurs first during pushes and last during pulls. Time crossing the midpoint is split by linear interpolation. Half means are time-weighted and include returns, with invalid body samples excluded from the relevant mean. Use the source trajectories to check anticipatory positioning and timing of first feedback. Fixed geometry supports no comparison of widths. Only legacy multi-width logs receive descriptive steering fits.
 
 Run `python3 -m unittest discover -s Study` for the synthetic log test. In Unity use **eTactileKit → Quest 3 → Check steering protocol**. Batch APK builds run the same checks.
 
@@ -124,6 +139,4 @@ Study/
   ElbowHumanoidAvatar.cs arm and controller display
 ```
 
-## Reference
-
-Accot, J. and Zhai, S. (1997). Beyond Fitts' law: models for trajectory-based HCI tasks. CHI '97, 295-302.
+See the [short paper introduction and references](Introduction.md#references).

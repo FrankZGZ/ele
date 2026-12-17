@@ -22,14 +22,25 @@ public static class SteeringChecks
                 var items = SteeringProtocol.Schedule(id, stance, block, false);
                 Require(items.Count == 12 && items.All(t => !t.practice), "12 formal trials");
                 Require(items.SequenceEqual(SteeringProtocol.Schedule(id, stance, block, false)), "repeatable seed");
-                foreach (float width in new[] { .02f, .04f, .08f })
-                    foreach (bool push in new[] { true, false })
-                        Require(items.Count(t => t.width == width && t.push == push) == 2, "cell count");
+                Require(items.All(t => t.width == .04f) && items.Count(t => t.push) == 6, "six pushes, six pulls at 4 cm");
                 var practice = SteeringProtocol.Schedule(id, stance, block, true);
                 Require(practice.Count == 4 && practice.All(t => t.practice) && practice.Count(t => t.push) == 2 &&
-                        practice.Select(t => t.width).Distinct().Count() == 3, "practice balance");
+                        practice.All(t => t.width == .04f), "practice balance");
             }
         }
+        var ring = SteeringTrack.Torus(SteeringProtocol.RingInnerDiameter, SteeringProtocol.RingThickness);
+        try
+        {
+            float Radius(Vector3 v) => new Vector2(v.x, v.y).magnitude;
+            Require(Mathf.Abs(ring.vertices.Min(Radius) - .025f) < 1e-6f &&
+                    Mathf.Abs(ring.vertices.Max(Radius) - .035f) < 1e-6f, "actual aperture and rim");
+            Require(Mathf.Abs(SteeringProtocol.RingInnerDiameter - SteeringProtocol.WireDiameter -
+                              2 * SteeringProtocol.Tolerance) < 1e-6f, "ring and wire clearance");
+        }
+        finally { UnityEngine.Object.DestroyImmediate(ring); }
+        Require(SteeringProtocol.NearFraction(0, .25f) == .5f &&
+                SteeringProtocol.NearFraction(.25f, 0) == .5f &&
+                SteeringProtocol.NearFraction(.1f, .1f) == 1f, "split time across halves");
         foreach (float reach in new[] { .45f, .65f, .85f })
             foreach (bool push in new[] { true, false })
                 foreach (int rate in new[] { 72, 90, 120 })
@@ -55,22 +66,21 @@ public static class SteeringChecks
         Require(Math.Abs(axis.Depth(points[1]) - .25) < 1e-6 && (Vector3.Dot(forward, axis.direction) > 0) == push, "path");
         Require(SteeringProtocol.MarkerRadius < SteeringProtocol.StagingOffset, "start outside timed region");
         Require(!axis.Crossing(points[1], points[0], .125f, out _), "ignore backward crossing");
-        foreach (float width in new[] { .02f, .04f, .08f })
+        Require(Math.Abs(SteeringProtocol.FromNear(.05f, push) - (push ? .05f : .20f)) < 1e-6, "physical position");
+        const float width = SteeringProtocol.Width;
+        Vector3 At(double t) => points[0] + axis.direction * ((float)t * .20f - .023f) + Vector3.up * (width * .45f);
+        Require(axis.Radial(At(.5)) < width / 2 && axis.Radial(At(.5) + Vector3.up * .01f) > width / 2, "clearance");
+        double entry = double.NaN, duration = 0;
+        for (int i = 1; i < rate * 2; i++)
         {
-            Vector3 At(double t) => points[0] + axis.direction * ((float)t * .20f - .023f) + Vector3.up * (width * .45f);
-            Require(axis.Radial(At(.5)) < width / 2 && axis.Radial(At(.5) + Vector3.up * .01f) > width / 2, "clearance");
-            double entry = double.NaN, duration = 0;
-            for (int i = 1; i < rate * 2; i++)
-            {
-                double a = (i - 1.0) / rate, b = (double)i / rate;
-                if (axis.Crossing(At(a), At(b), 0, out float enter)) entry = a + (b - a) * enter;
-                if (double.IsNaN(entry)) continue;
-                bool hit = axis.Crossing(At(a), At(b), SteeringProtocol.Length, out float exit);
-                var dt = new SteeringProtocol.Interval(a, b, entry, 30, hit, exit);
-                duration += dt.end - dt.start;
-                if (dt.completed) break;
-            }
-            Require(Math.Abs(duration - 1.25) < 1e-5, "constant velocity timing independent of width");
+            double a = (i - 1.0) / rate, b = (double)i / rate;
+            if (axis.Crossing(At(a), At(b), 0, out float enter)) entry = a + (b - a) * enter;
+            if (double.IsNaN(entry)) continue;
+            bool hit = axis.Crossing(At(a), At(b), SteeringProtocol.Length, out float exit);
+            var dt = new SteeringProtocol.Interval(a, b, entry, 30, hit, exit);
+            duration += dt.end - dt.start;
+            if (dt.completed) break;
         }
+        Require(Math.Abs(duration - 1.25) < 1e-5, "constant velocity timing in both directions");
     }
 }

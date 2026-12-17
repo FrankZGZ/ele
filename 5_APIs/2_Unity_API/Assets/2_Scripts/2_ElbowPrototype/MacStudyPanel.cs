@@ -12,10 +12,10 @@ public partial class ElbowStudySession
     [Serializable]
     sealed class Snapshot
     {
-        public string participant, phase, stance, condition, step, note, schedule, mode, direction;
+        public string participant, phase, stance, condition, step, note, schedule, mode, direction, protocol;
         public int block, trial, count, output, target, level, t0, t1, p0, p1;
         public bool dry, paused, tracking, kit, calibration, zeroSet, romSet, manual;
-        public float angle, length, width, x, y, z, headZ, pathLength, elapsed, lastTime;
+        public float angle, length, width, radialMm, x, y, z, headZ, pathLength, elapsed, lastTime;
     }
 
     void StartMacPanel()
@@ -99,14 +99,14 @@ public partial class ElbowStudySession
         SteeringProtocol.Trial t=path?trials[trialIdx]:default;
         Vector3 rel=hand-anchorHead;
         link.State=JsonUtility.ToJson(new Snapshot {
-            participant=ParticipantId,phase=CurrentPhase.ToString(),stance=StanceName(),condition=ConditionName(),
+            protocol=SteeringProtocol.Task,participant=ParticipantId,phase=CurrentPhase.ToString(),stance=StanceName(),condition=ConditionName(),
             step=path?trialState.ToString():"",note=panelMessage,schedule=string.Join(" / ",stanceOrder)+"   "+string.Join(" > ",order),
             mode=proto.ModeName,block=blockNumber,trial=path?trialIdx+1:0,count=path?trials.Count:0,
             output=proto.OutputIntensity,target=proto.TargetIntensity,level=proto.CalibrationIntensity,
             t0=proto.tactileLow,t1=proto.cueIntensity,p0=proto.minIntensity,p1=proto.maxIntensity,
             dry=preview,paused=paused,manual=manualStart,tracking=proto.TrackingValid,kit=proto.manager.IsConnected,
             calibration=proto.Calibrating,zeroSet=proto.ZeroSet,romSet=proto.RomSet,
-            angle=proto.Flexion,length=armLength,width=t.width*100,direction=path?(t.push?"Push":"Pull"):"",
+            angle=proto.Flexion,length=armLength,width=path?t.width*100:0,radialMm=path?track.Axis.Radial(hand)*1000:0,direction=path?(t.push?"Push":"Pull"):"",
             pathLength=path?track.Length*100:0,elapsed=path && trialState==TrialState.Running?runTime:0,lastTime=lastMt,
             x=Vector3.Dot(rel,anchorRight),y=rel.y,z=Vector3.Dot(rel,anchorFwd),headZ=Vector3.Dot(head-anchorHead,anchorFwd)
         });

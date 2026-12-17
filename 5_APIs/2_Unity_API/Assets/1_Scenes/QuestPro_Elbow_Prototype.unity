@@ -715,7 +715,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   proto: {fileID: 553451937}
   rig: {fileID: 264564166}
-  tubeMaterial: {fileID: 2100000, guid: 3bea4c3d72c234903b34617e378f1b3d, type: 2}
+  markerMaterial: {fileID: 2100000, guid: 3bea4c3d72c234903b34617e378f1b3d, type: 2}
   participantNumber: 1
   stimulatedArm: 1
   clearCalibrationAtStart: 1

@@ -23,7 +23,7 @@ public static class QuestProElbowSetup
         ConfigureAndroid();
         ConfigurePrototypeRendering();
         var session = Object.FindFirstObjectByType<ElbowStudySession>();
-        if (session == null || session.proto == null || session.rig == null || session.tubeMaterial == null)
+        if (session == null || session.proto == null || session.rig == null || session.markerMaterial == null)
             throw new System.InvalidOperationException("Quest 3 study setup incomplete.");
         EditorSceneManager.SaveOpenScenes();
         var args = System.Environment.GetCommandLineArgs();
@@ -97,7 +97,7 @@ public static class QuestProElbowSetup
         if (File.Exists(ScenePath))
         {
             EditorSceneManager.OpenScene(ScenePath);
-            if (Object.FindFirstObjectByType<ElbowStudySession>() is not { tubeMaterial: not null })
+            if (Object.FindFirstObjectByType<ElbowStudySession>() is not { markerMaterial: not null })
             {
                 AddStudySession();
                 EditorSceneManager.SaveOpenScenes();
@@ -155,10 +155,10 @@ public static class QuestProElbowSetup
                   "stimulated arm on 'Elbow Study Session', then press Play (Link) or build Android.");
     }
 
-    public const string TubeMaterialPath = "Assets/2_Scripts/2_ElbowPrototype/SteeringTube.mat";
+    public const string MarkerMaterialPath = "Assets/2_Scripts/2_ElbowPrototype/SteeringMarker.mat";
 
     /// <summary>Adds the study session (steering task, conditions, questionnaire, logs) to the open scene,
-    /// creates the transparent tube material as an asset (so its shader variant is kept in builds) and sets
+    /// creates the translucent marker material as an asset (so its shader variant is kept in builds) and sets
     /// OVRManager's body-tracking fidelity to High (Inside-Out Body Tracking on Quest 3). Safe to run again.</summary>
     [MenuItem("eTactileKit/Quest Pro/Add Study Session (Quest 3 steering study)")]
     public static void AddStudySession()
@@ -175,20 +175,20 @@ public static class QuestProElbowSetup
         }
         session.proto = proto;
         session.rig = rig;
-        var tube = AssetDatabase.LoadAssetAtPath<Material>(TubeMaterialPath);
-        if (tube == null)
+        var marker = AssetDatabase.LoadAssetAtPath<Material>(MarkerMaterialPath);
+        if (marker == null)
         {
             var shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null) { Debug.LogError("URP Unlit shader not found; tube material not created."); }
+            if (shader == null) { Debug.LogError("URP Unlit shader not found; marker material not created."); }
             else
             {
-                tube = new Material(shader);
-                ElbowStudySession.MakeTransparent(tube);
-                tube.SetColor("_BaseColor", new Color(0.55f, 0.8f, 1f, 0.28f));
-                AssetDatabase.CreateAsset(tube, TubeMaterialPath);
+                marker = new Material(shader);
+                ElbowStudySession.MakeTransparent(marker);
+                marker.SetColor("_BaseColor", new Color(0.55f, 0.8f, 1f, 0.28f));
+                AssetDatabase.CreateAsset(marker, MarkerMaterialPath);
             }
         }
-        session.tubeMaterial = tube;
+        session.markerMaterial = marker;
         proto.arm = session.stimulatedArm;
         proto.requestHighFidelity = true;
         EditorUtility.SetDirty(session);

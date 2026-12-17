@@ -1,62 +1,103 @@
 using UnityEngine;
 
-/// <summary>
-/// Straight tube with a staging marker before the timed tunnel and a goal on the exit plane.
-/// </summary>
+/// <summary>All geometry is visual only. The measured ring centre is never projected onto the wire.</summary>
 public class SteeringTrack : MonoBehaviour
 {
-    private const int sides = 64;
     public SteeringProtocol.Axis Axis { get; private set; }
     public Vector3 StagingPoint => Axis.origin - Axis.direction * SteeringProtocol.StagingOffset;
     public float Length => SteeringProtocol.Length;
 
-    private MeshFilter tubeFilter;
-    private MeshRenderer tubeRenderer;
-    private Transform startBall, endBall;
-    private Renderer startRenderer, endRenderer;
-    private Mesh mesh;
+    private Renderer wire, start, goal;
+    private Mesh ringMesh, guideMesh;
 
-    public void Init(Material tube, Material ball)
+    public Transform Init(Material marker, Material solid, out Renderer ring)
     {
-        var tubeGo = new GameObject("Tube");
-        tubeGo.transform.SetParent(transform, false);
-        tubeFilter = tubeGo.AddComponent<MeshFilter>();
-        tubeRenderer = tubeGo.AddComponent<MeshRenderer>();
-        tubeRenderer.sharedMaterial = tube;
-        tubeRenderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        tubeRenderer.receiveShadows = false;
-        mesh = new Mesh { name = "Steering tube" };
-        tubeFilter.sharedMesh = mesh;
-        startBall = MakeBall("Start", ball, out startRenderer);
-        endBall = MakeBall("End", ball, out endRenderer);
+        ringMesh = Torus(SteeringProtocol.RingInnerDiameter, SteeringProtocol.RingThickness);
+        guideMesh = Torus(0.078f, 0.004f);
+        ring = AddMesh("Moving ring", ringMesh, solid);
+        start = AddMesh("Staging guide", guideMesh, marker);
+        goal = AddMesh("Exit guide", guideMesh, marker);
+        var rod = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+        rod.name = "Wire";
+        rod.transform.SetParent(transform, false);
+        // A Unity cylinder is two units tall, along local Y.
+        rod.transform.localScale = new Vector3(SteeringProtocol.WireDiameter, Length / 2, SteeringProtocol.WireDiameter);
+        var collider = rod.GetComponent<Collider>();
+        collider.enabled = false;
+        if (Application.isPlaying) Destroy(collider);
+        wire = rod.GetComponent<Renderer>();
+        SetMaterial(wire, solid);
+        SetColor(wire, new Color(0.46f, 0.77f, 0.88f));
         Show(false);
+        return ring.transform;
     }
 
-    private Transform MakeBall(string name, Material m, out Renderer r)
+    private static void SetMaterial(Renderer r, Material material)
     {
-        var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        go.name = name;
-        Destroy(go.GetComponent<Collider>());
-        go.transform.SetParent(transform, false);
-        r = go.GetComponent<Renderer>();
-        r.sharedMaterial = m;
+        r.sharedMaterial = material;
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        return go.transform;
+        r.receiveShadows = false;
+    }
+
+    private Renderer AddMesh(string label, Mesh mesh, Material material)
+    {
+        var obj = new GameObject(label);
+        obj.transform.SetParent(transform, false);
+        obj.AddComponent<MeshFilter>().sharedMesh = mesh;
+        var r = obj.AddComponent<MeshRenderer>();
+        SetMaterial(r, material);
+        return r;
+    }
+
+    // Local XY hoop with its aperture along Z. The inner edge determines clearance.
+    public static Mesh Torus(float innerDiameter, float thickness)
+    {
+        const int segments = 64, sides = 12;
+        float radius = (innerDiameter + thickness) / 2, tube = thickness / 2;
+        var vertices = new Vector3[segments * sides];
+        var triangles = new int[vertices.Length * 6];
+        int k = 0;
+        for (int i = 0; i < segments; i++)
+        {
+            float angle = 2 * Mathf.PI * i / segments;
+            var radial = new Vector3(Mathf.Cos(angle), Mathf.Sin(angle), 0);
+            for (int j = 0; j < sides; j++)
+            {
+                float v = 2 * Mathf.PI * j / sides;
+                int a = i * sides + j, b = ((i + 1) % segments) * sides + j;
+                int step = (j + 1) % sides - j;
+                vertices[a] = radial * (radius + tube * Mathf.Cos(v)) + Vector3.forward * (tube * Mathf.Sin(v));
+                triangles[k++] = a; triangles[k++] = b; triangles[k++] = a + step;
+                triangles[k++] = a + step; triangles[k++] = b; triangles[k++] = b + step;
+            }
+        }
+        var mesh = new Mesh { name = "Ring", vertices = vertices, triangles = triangles };
+        mesh.RecalculateNormals();
+        mesh.RecalculateBounds();
+        return mesh;
+    }
+
+    public void Build(Vector3[] worldPoints)
+    {
+        Axis = new SteeringProtocol.Axis(worldPoints[0], worldPoints[1]);
+        var rotation = Quaternion.LookRotation(Axis.direction, Vector3.up);
+        wire.transform.SetPositionAndRotation((worldPoints[0] + worldPoints[1]) / 2,
+            Quaternion.FromToRotation(Vector3.up, Axis.direction));
+        start.transform.SetPositionAndRotation(StagingPoint, rotation);
+        goal.transform.SetPositionAndRotation(worldPoints[1], rotation);
+        SetGuides(Color.white);
     }
 
     public void Show(bool visible)
     {
-        if (tubeRenderer != null) tubeRenderer.enabled = visible;
-        if (startRenderer != null) startRenderer.enabled = visible;
-        if (endRenderer != null) endRenderer.enabled = visible;
+        wire.enabled = start.enabled = goal.enabled = visible;
     }
 
-    public void HideStart() => startRenderer.enabled = false;
-
-    public void SetBallColors(Color start, Color end)
+    public void HideStart() => start.enabled = false;
+    public void SetGuides(Color staging)
     {
-        SetColor(startRenderer, start);
-        SetColor(endRenderer, end);
+        SetColor(start, staging);
+        SetColor(goal, new Color(0.14f, 0.46f, 1f));
     }
 
     private static MaterialPropertyBlock block;
@@ -70,49 +111,9 @@ public class SteeringTrack : MonoBehaviour
         r.SetPropertyBlock(block);
     }
 
-    public void Build(Vector3[] worldPoints, float width)
+    private void OnDestroy()
     {
-        Axis = new SteeringProtocol.Axis(worldPoints[0], worldPoints[1]);
-        const int n = 2;
-        float r = (width + SteeringProtocol.CursorDiameter) * 0.5f;
-        var verts = new Vector3[n * sides];
-        var tris = new int[(n - 1) * sides * 6];
-        Vector3 prevNormal = Vector3.zero;
-        for (int i = 0; i < n; i++)
-        {
-            Vector3 a = worldPoints[Mathf.Max(0, i - 1)], b = worldPoints[Mathf.Min(n - 1, i + 1)];
-            Vector3 t = (b - a).normalized;
-            Vector3 normal = Vector3.Cross(t, Vector3.up);
-            if (normal.sqrMagnitude < 1e-6f) normal = Vector3.Cross(t, Vector3.right);
-            normal.Normalize();
-            if (i > 0 && Vector3.Dot(normal, prevNormal) < 0) normal = -normal; // no twist flips
-            prevNormal = normal;
-            Vector3 binormal = Vector3.Cross(t, normal);
-            Vector3 c = transform.InverseTransformPoint(worldPoints[i]);
-            Vector3 nl = transform.InverseTransformDirection(normal), bl = transform.InverseTransformDirection(binormal);
-            for (int j = 0; j < sides; j++)
-            {
-                float ang = 2f * Mathf.PI * j / sides;
-                verts[i * sides + j] = c + r * (Mathf.Cos(ang) * nl + Mathf.Sin(ang) * bl);
-            }
-        }
-        int k = 0;
-        for (int i = 0; i < n - 1; i++)
-            for (int j = 0; j < sides; j++)
-            {
-                int a0 = i * sides + j, a1 = i * sides + (j + 1) % sides;
-                int b0 = a0 + sides, b1 = a1 + sides;
-                tris[k++] = a0; tris[k++] = b0; tris[k++] = a1;
-                tris[k++] = a1; tris[k++] = b0; tris[k++] = b1;
-            }
-        mesh.Clear();
-        mesh.vertices = verts;
-        mesh.triangles = tris;
-        mesh.RecalculateNormals();
-        mesh.RecalculateBounds();
-
-        startBall.position = StagingPoint;
-        endBall.position = worldPoints[1];
-        startBall.localScale = endBall.localScale = Vector3.one * (SteeringProtocol.MarkerRadius * 2f);
+        if (Application.isPlaying) { Destroy(ringMesh); Destroy(guideMesh); }
+        else { DestroyImmediate(ringMesh); DestroyImmediate(guideMesh); }
     }
 }

@@ -1,8 +1,10 @@
-# Quest 3 elbow steering study
+# Room to Move? A Quest 3 Ring-and-Wire study
 
-[Protocol and timing](Study/README.md) · [中文方案](Study/README.zh-CN.md) · [Introduction](Study/Introduction.md) · [Mac 操作指南](Study/Mac/README.md) · [离线鼠标预览](Study/Preview.html)
+[Protocol and timing](Study/README.md) · [中文方案](Study/README.zh-CN.md) · [Short paper draft](Study/ShortPaper.md) · [Introduction](Study/Introduction.md) · [Mac 操作指南](Study/Mac/README.md) · [离线鼠标预览](Study/Preview.html)
 
-The current study uses 25 cm straight tunnels with 2, 4 and 8 cm of available width. Each participant completes 72 formal paths plus eight practice paths. The scene defaults to Dry Run with output locked.
+How does freedom to reposition affect XR interaction under movement-contingent elbow feedback? The short paper protocol uses a straight 25 cm wire with 4 cm clearance. Each of six blocks has six pushes and six pulls in shuffled order. Each participant completes 72 formal trials and eight practice trials.
+
+The scene defaults to **Dry Run** with output locked. Use the matching v0.2.0 headset app and console. [Start with the disconnected rehearsal](Study/Mac/README.md).
 
 <details>
 <summary>Archived prototype screenshots and controls. These instructions apply only to the earlier prototype.</summary>
