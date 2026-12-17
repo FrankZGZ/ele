@@ -4,13 +4,17 @@
 
 ## Working abstract
 
-Testing an XR control in an open room gives users room to reposition. An evaluation based on task time and accuracy can miss the movements that help users achieve those outcomes. We investigate whether the performance cost of movement-contingent elbow feedback changes when a user's back must remain against a wall. Participants will push and pull a virtual ring along the same wire under three feedback conditions in each of two stances. We will compare the additional movement time associated with discomfort-targeted feedback relative to ordinary tactile feedback across stances. We will examine accuracy alongside elbow flexion and head and shoulder displacement at corresponding locations. The study asks when spatial constraints should be included in evaluations of near-body XR controls.
+An XR control may be within reach in two rooms even if only one gives users enough space to adjust their posture. This makes stable task performance difficult to interpret. A user who experiences discomfort may maintain speed and accuracy by changing how they move. We investigate when that freedom matters for a control in front of the body. Participants will push and pull a virtual ring along a wire, standing freely or with their back against a wall. We will compare ordinary tactile feedback with feedback calibrated to elicit discomfort, both linked to elbow flexion. We will test whether the movement-time difference between these conditions increases at the wall and examine posture at matched positions on the wire. The study addresses what an open-room evaluation can tell designers about using the same control in a more confined setting.
+
+## Introduction
+
+[Read the introduction and numbered references](Introduction.md#introduction) · [中文引言](Introduction.zh-CN.md)
 
 ## Study design
 
-**Task.** We adapt the translational ring-and-wire task used in prior 3D steering research [5, 6]. The controller moves the centre of a virtual ring along a straight, horizontal wire. The ring remains perpendicular to the wire. A 5 cm inner diameter and a 1 cm wire diameter permit 2 cm of radial movement from the centreline before contact. Participants are instructed to move quickly and accurately. Contact changes the ring's colour without stopping or correcting the motion.
+**Task.** We adapt the translational ring-and-wire task used in prior 3D steering research [6, 7]. The controller moves the centre of a virtual ring along a straight, horizontal wire. The ring remains perpendicular to the wire. A 5 cm inner diameter and a 1 cm wire diameter permit 2 cm of radial movement from the centreline before contact. Participants are instructed to move quickly and accurately. Contact changes the ring's colour without stopping or correcting the motion.
 
-**Stances and feedback.** We will use a within-participant design. In Free, participants can adjust their posture and step. In Wall, they maintain back contact with a wall. We will position the 25 cm wire relative to each participant's shoulder and reach at the start of each stance and keep it fixed in world coordinates for that stance. Participants will experience a no-output baseline (B), ordinary tactile feedback (T) and feedback calibrated to elicit discomfort (D). T and D use the same elbow-angle mapping with individually calibrated endpoints. The study uses the existing eTactileKit platform [7].
+**Stances and feedback.** We will use a within-participant design. In Free, participants can adjust their posture and step. In Wall, they maintain back contact with a wall. We will position the 25 cm wire relative to each participant's shoulder and reach at the start of each stance and keep it fixed in world coordinates for that stance. Participants will experience a no-output baseline (B), ordinary tactile feedback (T) and feedback calibrated to elicit discomfort (D). T and D use the same elbow-angle mapping with individually calibrated endpoints. The study uses the existing eTactileKit platform [8].
 
 **Procedure.** Each stance begins with four practice movements. The three feedback blocks each contain six pushes and six pulls in shuffled order, yielding 72 formal trials per participant. We cross two stance orders with six feedback orders and repeat the assigned feedback order in both stances. Participants will rate current arm fatigue before practice and after each block. Block ratings also cover sensation intensity, unpleasantness, peak pain and movement-related worry. These ratings describe the block as a whole.
 
@@ -24,7 +28,7 @@ For movement strategy, we will compare near-half elbow flexion and shoulder disp
 
 ## Figures to prepare from measured data
 
-1. **The control and its surroundings.** Show the same rail in both stances, its near and far halves, and both directions. Mark the timing planes and physical clearance.
+1. **The control and its surroundings.** Draw two side views with identical hand paths. Keep the space in front clear in both and add the wall behind the user in one. Label any proposed shoulder shift as a hypothesis. Mark the near half at the start of a push and the end of a pull.
 2. **Interaction cost.** Pair each participant's D minus T time difference in Free and Wall. Show completion and radial error alongside time. Keep the no-output baseline visible.
 3. **Movement strategy.** Align pushes and pulls by distance from the near end. Show elbow flexion and shoulder displacement, with tracking coverage and the locations of first nonzero commands.
 
