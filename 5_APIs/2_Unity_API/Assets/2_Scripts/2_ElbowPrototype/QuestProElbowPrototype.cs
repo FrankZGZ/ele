@@ -586,16 +586,24 @@ public class QuestProElbowPrototype : MonoBehaviour
 
     private void RecordLevel(int which)
     {
-        int v = CalibrationIntensity;
+        StoreLevel(which, CalibrationIntensity, "set");
+        if (which == 2) CalibrationIntensity = 0; // back off immediately once the top level is reached
+    }
+
+    /// <summary>Operator typed a level on the console: 3 = T low, 0 = T high, 1 = D low, 2 = D high. No output is sent.</summary>
+    public void SetLevelValue(int which, int v)
+    {
+        if (which < 0 || which > 3 || v < 0 || v > hardCap) { LogNote($"typed level rejected which={which} value={v} cap={hardCap}"); return; }
+        StoreLevel(which, v, "typed");
+    }
+
+    private void StoreLevel(int which, int v, string how)
+    {
         if (which == 3) tactileLow = v;
         else if (which == 0) cueIntensity = v;
         else if (which == 1) minIntensity = v;
-        else
-        {
-            maxIntensity = v;
-            CalibrationIntensity = 0; // back off immediately once the top level is reached
-        }
-        string msg = $"set {(which == 3 ? "T low" : which == 0 ? "I_cue" : which == 1 ? "I_min" : "I_max")}={v} " +
+        else maxIntensity = v;
+        string msg = $"{how} {(which == 3 ? "T low" : which == 0 ? "I_cue" : which == 1 ? "I_min" : "I_max")}={v} " +
                      $"(cue={cueIntensity} min={minIntensity} max={maxIntensity} cap={hardCap})";
         if (maxIntensity > 0 && minIntensity > maxIntensity) msg += " WARNING: I_min > I_max";
         if (cueIntensity > 0 && minIntensity > 0 && cueIntensity >= minIntensity) msg += " WARNING: I_cue >= I_min";

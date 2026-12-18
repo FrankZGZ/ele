@@ -721,7 +721,7 @@ MonoBehaviour:
   clearCalibrationAtStart: 1
   sharedOnset: 45
   sharedPlateau: 60
-  dryRun: 1
+  dryRun: 0
   heightBelowShoulder: 0.1
   cursorOffset: {x: 0, y: 0, z: 0.05}
   homeRadius: 0.15

@@ -145,7 +145,7 @@ class Handler(BaseHTTPRequestHandler):
                 elif cmd=='stop': active.pending='stop'
                 else:
                     if active.pending: raise ValueError('Previous command still pending')
-                    if not re.fullmatch(r'start-[1-9][0-9]{0,3}|go|auto|next|resume|zero|rom|length|connect|cal-on|cal-off|up|down|drop|[tp]-(low|high)|pulse|rate-(10|[0-9])',cmd):
+                    if not re.fullmatch(r'start-(0|[1-9][0-9]{0,3})|go|auto|next|resume|zero|rom|length|connect|cal-on|cal-off|up|down|drop|[tp]-(low|high)|pulse|rate-(10|[0-9])|set-[tp]-(low|high)-(0|[1-9][0-9]{0,2})',cmd):
                         raise ValueError('Invalid command')
                     if data.get('phase')!=active.info.get('phase') or data.get('block')!=active.info.get('block'):
                         raise ValueError('Phase changed, try again')

@@ -18,6 +18,9 @@ public partial class ElbowStudySession
         public float angle, length, width, radialMm, x, y, z, headZ, pathLength, elapsed, lastTime;
     }
 
+    // Pilot 0 only. Arm: session 154357. Currents: session 161438, 32 electrodes. 2026-12-15.
+    const float PilotZeroDeg = 12.5f, PilotRomDeg = 102.3f, PilotArmLength = 0.659f;
+
     void StartMacPanel()
     {
         try { link = new QuestStudyLink(); }
@@ -54,7 +57,7 @@ public partial class ElbowStudySession
             if (paused) { if (action=="resume") Resume(); continue; }
             if (CurrentPhase==Phase.Idle)
             {
-                if (!action.StartsWith("start-") || !int.TryParse(action.Substring(6),out int id) || id<1 || id>9999) continue;
+                if (!action.StartsWith("start-") || !int.TryParse(action.Substring(6),out int id) || id<0 || id>9999) continue;
                 participantNumber=id;
                 proto.participantId=ParticipantId;
                 order=Williams[WilliamsRow];
@@ -62,6 +65,7 @@ public partial class ElbowStudySession
                 OpenLogs();
                 if (link.LogStem==null) { panelMessage="Cannot open logs. Check storage."; continue; }
                 LogEvent($"start {ParticipantId} {string.Join(">",order)} {string.Join(">",stanceOrder)} arm={stimulatedArm} dry={preview}");
+                if (id==0) { proto.LoadBodyCalibration(PilotZeroDeg, PilotRomDeg); armLength=PilotArmLength; proto.tactileLow=100; proto.cueIntensity=200; proto.minIntensity=230; proto.maxIntensity=270; LogEvent($"pilot values L={armLength:F3} T=100/200 D=230/270"); }
                 Continue();
                 continue;
             }
@@ -74,6 +78,13 @@ public partial class ElbowStudySession
                 if (action=="rom") SetRom();
                 if (action=="length") SetArmLength(hand);
                 if (preview) continue;
+                if (action.StartsWith("set-"))
+                {
+                    int cut=action.LastIndexOf('-');
+                    int slot=Array.IndexOf(new[]{"t-high","p-low","p-high","t-low"},action.Substring(4,cut-4));
+                    if (slot>=0 && int.TryParse(action.Substring(cut+1),out int typed)) proto.SetLevelValue(slot,typed);
+                    continue;
+                }
                 if (action=="connect") { proto.StopCalibration(); proto.ClearBodyCalibration(); armLength=0; proto.RequestReconnect(); }
                 if (action=="cal-on" && !proto.Calibrating && proto.TrackingValid) proto.RequestCalibrationToggle();
                 if (action=="cal-off") proto.StopCalibration();

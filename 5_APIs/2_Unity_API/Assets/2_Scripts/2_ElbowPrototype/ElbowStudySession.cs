@@ -406,7 +406,7 @@ public partial class ElbowStudySession : MonoBehaviour
     private string MissingCalibration()
     {
         var m = new List<string>();
-        if (participantNumber < 1) m.Add("participant number");
+        if (participantNumber < 0) m.Add("participant number");
         if (preview && armLength <= 0.2f) armLength = 0.65f;
         if (!(SteeringProtocol.FarDepth(armLength, heightBelowShoulder) > SteeringProtocol.Length + SteeringProtocol.StagingOffset))
             m.Add("check measured reach for a 25 cm path");
@@ -414,7 +414,7 @@ public partial class ElbowStudySession : MonoBehaviour
         if (preview) return string.Join(", ", m);
         if (!proto.ZeroSet) m.Add("elbow zero");
         if (!proto.RomSet) m.Add("ROM max");
-        else if (proto.romMaxDeg <= 110f) m.Add($"ROM {proto.romMaxDeg:F0} deg is not above 110 (screening)");
+        else if (participantNumber != 0 && proto.romMaxDeg <= 110f) m.Add($"ROM {proto.romMaxDeg:F0} deg is not above 110 (screening)");
         if (armLength <= 0.2f) m.Add("arm length L");
         if (!proto.LevelsValid(QuestProElbowPrototype.StimMode.Cue)) m.Add("T low / T high");
         if (!proto.LevelsValid(QuestProElbowPrototype.StimMode.Graded)) m.Add("I_min / I_max");

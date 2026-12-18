@@ -120,7 +120,9 @@ On macOS use `Setup.command`, `Build.command`, `Install.command` and `Start.comm
 - Current is capped at 450 in the app and in `board_test.py`.
 - Stop with Esc in the console or button B on the right controller. The controller stop works without the network. Do not treat the wireless stop as a hardware emergency stop.
 - The headset has no pairing code. It accepts only the first computer that connects after launch. Add a code before running on a shared network.
-- Use separate calibration for each participant. The console rejects ID 0 and never restores pilot values.
+- Use separate calibration for each participant. ID 0 is a pilot-only ID. It loads stored arm values (zero 12.5°, ROM 102.3°, L 0.659 m) and levels T 100/200, D 230/270, and skips the 110° ROM screen. Never use ID 0 for another person or for formal data.
+- This branch sets the scene to device mode (`dryRun: 0`). Restore Dry Run before rehearsals without a board.
+- During calibration the console can set T low, T high, D low and D high by typed value (0–450). Setting a value sends no output, and each change is logged as `typed ...` in events.
 
 ## Layout
 
