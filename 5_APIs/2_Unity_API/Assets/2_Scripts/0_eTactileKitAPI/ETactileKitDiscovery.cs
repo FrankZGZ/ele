@@ -45,13 +45,20 @@ public static class ETactileKitDiscovery
     /// Broadcast a probe from every local IPv4 interface and collect replies from every board,
     /// de-duplicated by ID and sorted by ID. Listens for <paramref name="timeoutMs"/> in total,
     /// re-sending the probe every <see cref="ProbeIntervalMs"/> — intended for setup time (or call
-    /// from a Task).
+    /// from a Task). If <paramref name="unicastHost"/> is a valid IPv4 address the probe is also sent
+    /// straight to it, for networks that drop broadcast (e.g. IoT Wi-Fi with client isolation of
+    /// broadcast). Replies are still matched by the ID inside them.
     /// </summary>
-    public static List<DiscoveredDevice> Discover(int timeoutMs = 1000, int port = DiscoveryPort)
+    public static List<DiscoveredDevice> Discover(int timeoutMs = 1000, int port = DiscoveryPort, string unicastHost = null)
     {
         var byId = new Dictionary<string, DiscoveredDevice>();
         byte[] probe = Encoding.ASCII.GetBytes(Probe);
-        var broadcast = new IPEndPoint(IPAddress.Broadcast, port);
+        var targets = new List<IPEndPoint> { new IPEndPoint(IPAddress.Broadcast, port) };
+        if (!string.IsNullOrEmpty(unicastHost) && IPAddress.TryParse(unicastHost, out IPAddress hint)
+            && hint.AddressFamily == AddressFamily.InterNetwork)
+        {
+            targets.Add(new IPEndPoint(hint, port));
+        }
 
         // One socket per local IPv4 interface so discovery also works on multi-homed machines
         // (Wi-Fi + Ethernet + VPN), matching the Python client.
@@ -88,13 +95,16 @@ public static class ETactileKitDiscovery
                 {
                     foreach (Socket sock in sockets)
                     {
-                        try
+                        foreach (IPEndPoint target in targets)
                         {
-                            sock.SendTo(probe, broadcast);
-                        }
-                        catch (SocketException)
-                        {
-                            // That interface cannot broadcast right now; the others still can.
+                            try
+                            {
+                                sock.SendTo(probe, target);
+                            }
+                            catch (SocketException)
+                            {
+                                // That interface cannot reach this target right now; the others still can.
+                            }
                         }
                     }
                     nextProbeMs += ProbeIntervalMs;

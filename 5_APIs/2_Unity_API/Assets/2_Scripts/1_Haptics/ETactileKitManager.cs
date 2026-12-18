@@ -406,7 +406,7 @@ public class ETactileKitManager : MonoBehaviour
         }
 
         List<ETactileKitDiscovery.DiscoveredDevice> devices =
-            ETactileKitDiscovery.Discover(discoveryTimeoutMs);
+            ETactileKitDiscovery.Discover(discoveryTimeoutMs, ETactileKitDiscovery.DiscoveryPort, ipAddress);
 
         if (devices.Count == 0)
         {

@@ -1,0 +1,5 @@
+Sessions/
+__pycache__/
+*.apk
+*.log
+*_BurstDebugInformation_DoNotShip/
